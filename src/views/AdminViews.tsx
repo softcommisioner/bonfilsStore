@@ -1187,6 +1187,11 @@ export const AdminViews: React.FC<AdminViewsProps> = ({ onNavigate }) => {
                       </div>
                     </div>
                     <div className="flex items-center gap-2">
+                      {request.source === 'ai_assistant' && (
+                        <span className="text-[9px] px-1.5 py-0.5 rounded bg-[#FF6A00]/15 text-[#FF6A00] font-bold">
+                          AI assistant
+                        </span>
+                      )}
                       <span className="text-[9px] px-1.5 py-0.5 rounded bg-[#232323] text-[#999999]">
                         {String(request.status).replace(/_/g, ' ')}
                       </span>
@@ -1205,7 +1210,7 @@ export const AdminViews: React.FC<AdminViewsProps> = ({ onNavigate }) => {
                   <p className="text-[11px] text-[#888888] line-clamp-2">{request.description}</p>
                   <div className="text-[10px] text-[#555555]">
                     {request.assignedStaffName ? `Assigned to ${request.assignedStaffName}` : 'No staff assigned yet'}
-                    {request.estimatedBudget ? ` · budget $${request.estimatedBudget}` : ''}
+                    {request.targetBudget ? ` · budget ${request.targetBudget}` : request.estimatedBudget ? ` · budget $${request.estimatedBudget}` : ''}
                   </div>
                 </div>
               ))}

@@ -1,6 +1,7 @@
 import type {
   User, Business, Product, Order, ChinaRequest, Quotation, ShippingOrder,
   AdminActivityLog, NotificationItem, Category, AdminStats, Paginated, AppSettings,
+  SourcingAssistantResponse, SourcingAssistantState,
 } from '../types';
 
 const TOKEN_KEY = 'bonfils_store_auth_token';
@@ -516,6 +517,17 @@ export const api = {
   },
 
   // ----------------------------------------------------------- china sourcing
+  async chatWithSourcingAssistant(payload: {
+    action?: 'start' | 'reset' | 'submit' | 'message';
+    message?: string;
+    state: SourcingAssistantState;
+  }) {
+    return this.request<SourcingAssistantResponse>('/api/ai/sourcing-assistant', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
   async submitChinaRequest(payload: any) {
     return this.request<{ success: boolean; request: ChinaRequest; message: string }>('/api/china-requests', {
       method: 'POST',

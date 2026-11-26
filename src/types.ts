@@ -225,6 +225,7 @@ export interface ChinaRequest {
   id: string;
   requestNumber: string; // e.g. BFS-CHINA-2026-000125
   userId?: string;
+  source?: 'form' | 'ai_assistant';
   // Product info
   productName: string;
   description: string;
@@ -236,6 +237,7 @@ export interface ChinaRequest {
   size?: string;
   specifications?: string;
   estimatedBudget?: number;
+  targetBudget?: string;
   images: string[];
   referenceUrl?: string;
   // Customer info
@@ -270,6 +272,55 @@ export interface ChinaRequest {
   }>;
   createdAt: string;
   updatedAt: string;
+}
+
+export type SourcingAssistantStep =
+  | 'product'
+  | 'quantity'
+  | 'budget_shipping'
+  | 'contact_name_email'
+  | 'contact_phone_delivery'
+  | 'review'
+  | 'submitted';
+
+export interface SourcingAssistantState {
+  step: SourcingAssistantStep;
+  productName?: string;
+  specifications?: string;
+  quantity?: number;
+  referenceUrl?: string;
+  budget?: string;
+  shippingMethod?: 'air' | 'sea';
+  customerName?: string;
+  customerEmail?: string;
+  customerPhone?: string;
+  deliveryLocation?: string;
+  submittedRequestNumber?: string;
+  submittedRequestId?: string;
+}
+
+export interface SourcingAssistantSummary {
+  productName: string;
+  specifications?: string;
+  quantity: number;
+  referenceUrl?: string;
+  budget: string;
+  shippingMethod: 'air' | 'sea';
+  customerName: string;
+  customerEmail: string;
+  customerPhone: string;
+  deliveryLocation: string;
+}
+
+export interface SourcingAssistantResponse {
+  success: boolean;
+  message: string;
+  messages: string[];
+  state: SourcingAssistantState;
+  quickReplies: string[];
+  summary?: SourcingAssistantSummary;
+  request?: ChinaRequest;
+  error?: string;
 }
 
 export interface ShippingOrder {

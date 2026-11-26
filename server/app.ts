@@ -5,6 +5,7 @@ import { config } from './config.js';
 import { getStore, initStore } from './db/index.js';
 import { attachStore, authenticateToken } from './middleware.js';
 import adminRoutes from './routes/admin.js';
+import aiRoutes from './routes/ai.js';
 import authRoutes from './routes/auth.js';
 import catalogRoutes from './routes/catalog.js';
 import chinaRoutes from './routes/china.js';
@@ -36,6 +37,7 @@ export function createServer(): Express {
   app.use(attachStore);
 
   app.use('/api/auth', authRoutes);
+  app.use('/api/ai', aiRoutes);
   app.use('/api/admin', adminRoutes);
   app.use('/api/seller', sellerRoutes);
   app.use('/api/china-requests', chinaRoutes);

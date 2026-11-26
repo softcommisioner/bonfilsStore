@@ -86,6 +86,7 @@ const databaseUrl = pickDatabaseUrl();
 
 const gmailUser = firstDefined(process.env.GMAIL_USER);
 const gmailAppPassword = firstDefined(process.env.GMAIL_APP_PASSWORD);
+const geminiApiKey = firstDefined(process.env.GEMINI_API_KEY);
 
 // Gmail's SMTP endpoint is a constant, not a setting. Making host/port
 // configurable only created ways to weaken the connection by accident (a
@@ -116,6 +117,9 @@ export const config = {
   // half-configured pair must fail closed rather than open a socket that looks
   // configured but silently cannot send.
   isSmtpConfigured: Boolean(gmailUser && gmailAppPassword),
+  geminiApiKey,
+  geminiModel: firstDefined(process.env.GEMINI_MODEL) || 'gemini-2.5-flash',
+  isGeminiConfigured: Boolean(geminiApiKey),
   blobToken: firstDefined(process.env.BLOB_READ_WRITE_TOKEN),
   superAdminEmail: firstDefined(process.env.SUPER_ADMIN_EMAIL),
   superAdminPassword: firstDefined(process.env.SUPER_ADMIN_PASSWORD),
