@@ -264,6 +264,7 @@ UPDATE businesses SET business_name = COALESCE(business_name, name, 'Bonfils Sto
 
 ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS usd_to_rwf_rate NUMERIC(12,2) NOT NULL DEFAULT 1350;
 ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS production_data_reset_v1 BOOLEAN NOT NULL DEFAULT FALSE;
 
 ALTER TABLE categories ADD COLUMN IF NOT EXISTS name TEXT NOT NULL DEFAULT '';
 ALTER TABLE categories ADD COLUMN IF NOT EXISTS slug TEXT NOT NULL DEFAULT '';
@@ -570,4 +571,49 @@ END $product_cleanup$;
 INSERT INTO app_settings (id, usd_to_rwf_rate)
 VALUES ('global', 1350)
 ON CONFLICT (id) DO NOTHING;
+
+DO $production_reset$
+DECLARE
+  reset_done BOOLEAN;
+  dependent RECORD;
+  legacy_table TEXT;
+BEGIN
+  SELECT production_data_reset_v1 INTO reset_done FROM app_settings WHERE id = 'global';
+
+  IF NOT COALESCE(reset_done, FALSE) THEN
+    FOR dependent IN
+      SELECT DISTINCT col.table_schema, col.table_name, col.column_name
+      FROM information_schema.columns col
+      JOIN information_schema.tables tbl
+        ON tbl.table_schema = col.table_schema
+       AND tbl.table_name = col.table_name
+      WHERE tbl.table_type = 'BASE TABLE'
+        AND col.table_schema = current_schema()
+        AND col.column_name = 'business_id'
+        AND col.table_name <> 'businesses'
+    LOOP
+      EXECUTE format(
+        'DELETE FROM %I.%I WHERE %I::text = ANY (ARRAY(SELECT id::text FROM businesses WHERE id <> ''BIZ-001''))',
+        dependent.table_schema, dependent.table_name, dependent.column_name
+      );
+    END LOOP;
+
+    DELETE FROM businesses WHERE id <> 'BIZ-001';
+
+    IF to_regclass('public.order_items') IS NOT NULL THEN
+      EXECUTE 'DELETE FROM public.order_items';
+    END IF;
+    DELETE FROM orders;
+    DELETE FROM emails;
+    DELETE FROM activity_logs;
+
+    FOREACH legacy_table IN ARRAY ARRAY['email_logs', 'email_deliveries'] LOOP
+      IF to_regclass('public.' || legacy_table) IS NOT NULL THEN
+        EXECUTE format('DELETE FROM public.%I', legacy_table);
+      END IF;
+    END LOOP;
+
+    UPDATE app_settings SET production_data_reset_v1 = TRUE WHERE id = 'global';
+  END IF;
+END $production_reset$;
 `;

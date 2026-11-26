@@ -42,6 +42,7 @@ const buttonClass =
 const primaryButton = `${buttonClass} bg-[#FF6A00] hover:bg-[#FF8A00] text-white`;
 const ghostButton = `${buttonClass} border border-[#2E2E2E] text-[#BBBBBB] hover:border-[#FF6A00] hover:text-[#FF6A00]`;
 const dangerButton = `${buttonClass} border border-red-500/40 text-red-400 hover:bg-red-500/10`;
+const OFFICIAL_BUSINESS_ID = 'BIZ-001';
 
 function StatCard({ label, value, hint, tone = 'default' }: {
   label: string;
@@ -505,6 +506,92 @@ export const AdminViews: React.FC<AdminViewsProps> = ({ onNavigate }) => {
       flash(result.message || `Deleted ${result.deleted} product(s).`);
     } catch (err: any) {
       reportError(err, 'Could not clear the catalog.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const removeBusiness = async (business: Business) => {
+    if (business.id === OFFICIAL_BUSINESS_ID) return;
+    if (!window.confirm(`Permanently delete store "${business.name}"? This cannot be undone.`)) return;
+    setBusy(true);
+    setError('');
+    try {
+      const result = await api.deleteAdminBusiness(business.id);
+      if (!result.success) throw new Error(result.message || 'Store was not deleted.');
+      setBusinesses(current => current.filter(item => item.id !== business.id));
+      await loadAll();
+      flash(result.message || 'Store permanently deleted.');
+    } catch (err: any) {
+      reportError(err, 'Could not delete the store.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const removeOrder = async (order: Order) => {
+    if (!window.confirm(`Permanently delete order ${order.orderNumber}? This cannot be undone.`)) return;
+    setBusy(true);
+    setError('');
+    try {
+      const result = await api.deleteAdminOrder(order.id);
+      if (!result.success) throw new Error(result.message || 'Order was not deleted.');
+      setOrders(current => current.filter(item => item.id !== order.id));
+      await loadAll();
+      flash(result.message || 'Order permanently deleted.');
+    } catch (err: any) {
+      reportError(err, 'Could not delete the order.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const clearOrders = async () => {
+    if (!window.confirm('Permanently delete ALL orders? This cannot be undone.')) return;
+    setBusy(true);
+    setError('');
+    try {
+      const result = await api.clearAdminOrders();
+      if (!result.success) throw new Error(result.message || 'Orders were not deleted.');
+      setOrders([]);
+      await loadAll();
+      flash(result.message || 'Orders permanently deleted.');
+    } catch (err: any) {
+      reportError(err, 'Could not clear orders.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const clearActivityLogs = async () => {
+    if (!window.confirm('Permanently delete ALL activity logs? This cannot be undone.')) return;
+    setBusy(true);
+    setError('');
+    try {
+      const result = await api.clearAdminActivityLogs();
+      if (!result.success) throw new Error(result.message || 'Activity logs were not deleted.');
+      setLogs([]);
+      await loadAll();
+      flash(result.message || 'Activity logs permanently deleted.');
+    } catch (err: any) {
+      reportError(err, 'Could not clear activity logs.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const clearEmailLogs = async () => {
+    if (!window.confirm('Permanently delete ALL email delivery logs? This cannot be undone.')) return;
+    setBusy(true);
+    setError('');
+    try {
+      const result = await api.clearAdminEmailLogs();
+      if (!result.success) throw new Error(result.message || 'Email logs were not deleted.');
+      setEmailLog(current => ({ ...current, emails: [] }));
+      await loadAll();
+      flash(result.message || 'Email logs permanently deleted.');
+    } catch (err: any) {
+      reportError(err, 'Could not clear email logs.');
     } finally {
       setBusy(false);
     }
@@ -994,9 +1081,16 @@ export const AdminViews: React.FC<AdminViewsProps> = ({ onNavigate }) => {
         )}
 
         {tab === 'orders' && (
-          <Panel title={`Orders (${orders.length})`}>
+          <Panel
+            title={`Orders (${orders.length})`}
+            action={
+              <button className={dangerButton} onClick={clearOrders} disabled={!orders.length || busy}>
+                Clear orders
+              </button>
+            }
+          >
             <div className="overflow-x-auto -mx-4 px-4">
-              <table className="w-full text-[11px] min-w-[760px]">
+              <table className="w-full text-[11px] min-w-[800px]">
                 <thead>
                   <tr className="text-[#666666] text-left">
                     <th className="py-2 font-bold uppercase tracking-wider">Order</th>
@@ -1005,6 +1099,7 @@ export const AdminViews: React.FC<AdminViewsProps> = ({ onNavigate }) => {
                     <th className="py-2 font-bold uppercase tracking-wider">Payment</th>
                     <th className="py-2 font-bold uppercase tracking-wider">Status</th>
                     <th className="py-2 font-bold uppercase tracking-wider">Placed</th>
+                    <th className="py-2 font-bold uppercase tracking-wider text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1038,10 +1133,20 @@ export const AdminViews: React.FC<AdminViewsProps> = ({ onNavigate }) => {
                         </select>
                       </td>
                       <td className="py-2 text-[#666666]">{new Date(order.createdAt).toLocaleString()}</td>
+                      <td className="py-2 text-right">
+                        <button
+                          onClick={() => removeOrder(order)}
+                          className="text-[#888888] hover:text-red-400 cursor-pointer"
+                          title="Permanently delete order"
+                          disabled={busy}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </td>
                     </tr>
                   ))}
                   {!orders.length && (
-                    <tr><td colSpan={6} className="py-8 text-center text-[#666666]">No orders yet.</td></tr>
+                    <tr><td colSpan={7} className="py-8 text-center text-[#666666]">No orders yet.</td></tr>
                   )}
                 </tbody>
               </table>
@@ -1149,6 +1254,16 @@ export const AdminViews: React.FC<AdminViewsProps> = ({ onNavigate }) => {
                       {business.status === 'suspended' && (
                         <span className="text-[9px] px-1.5 py-0.5 rounded bg-red-500/15 text-red-300">suspended</span>
                       )}
+                      {business.id !== OFFICIAL_BUSINESS_ID && (
+                        <button
+                          onClick={() => removeBusiness(business)}
+                          className="text-[#888888] hover:text-red-400 cursor-pointer"
+                          title="Permanently delete store"
+                          disabled={busy}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                     </div>
                   </div>
                   <p className="text-[11px] text-[#888888] line-clamp-2">{business.description}</p>
@@ -1220,7 +1335,14 @@ export const AdminViews: React.FC<AdminViewsProps> = ({ onNavigate }) => {
         )}
 
         {tab === 'activity' && (
-          <Panel title={`Activity log (${logs.length})`}>
+          <Panel
+            title={`Activity log (${logs.length})`}
+            action={
+              <button className={dangerButton} onClick={clearActivityLogs} disabled={!logs.length || busy}>
+                Clear logs
+              </button>
+            }
+          >
             <ul className="space-y-1.5">
               {logs.map(log => (
                 <li key={log.id} className="flex flex-wrap items-baseline gap-2 text-[11px] border-b border-[#1F1F1F] pb-1.5">
@@ -1235,7 +1357,14 @@ export const AdminViews: React.FC<AdminViewsProps> = ({ onNavigate }) => {
         )}
 
         {tab === 'email' && (
-          <Panel title="Email delivery (metadata only)">
+          <Panel
+            title={`Email delivery (${emailLog.emails.length})`}
+            action={
+              <button className={dangerButton} onClick={clearEmailLogs} disabled={!emailLog.emails.length || busy}>
+                Clear logs
+              </button>
+            }
+          >
             <div className={`rounded-lg border px-3 py-2 text-[11px] mb-3 ${emailLog.deliveryConfigured ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300' : 'border-[#FF6A00]/30 bg-[#FF6A00]/10 text-[#FF6A00]'}`}>
               {emailLog.deliveryConfigured
                 ? 'A mail transport is configured: messages are being delivered and recorded.'

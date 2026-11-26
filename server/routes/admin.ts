@@ -335,6 +335,32 @@ router.get('/stores', requireAdmin, asyncHandler(async (_req, res) => {
   res.json({ stores, businesses: stores });
 }));
 
+const deleteBusinessRoute = asyncHandler(async (req, res) => {
+  const { id } = req.params;
+  if (id === OFFICIAL_STORE_ID) {
+    return res.status(400).json({ error: 'The official store cannot be deleted.' });
+  }
+  const business = await getStore().findBusiness(id);
+  if (!business) {
+    return res.status(404).json({ error: 'Store not found.' });
+  }
+  const deleted = await getStore().deleteBusiness(id);
+  if (!deleted) {
+    return res.status(409).json({ error: 'Store could not be deleted.' });
+  }
+  await logActivity({
+    actor: req.user!,
+    action: 'BUSINESS_DELETED',
+    targetType: 'seller',
+    targetId: id,
+    details: `Permanently deleted store ${business.name}.`,
+  });
+  res.json({ success: true, id, message: 'Store permanently deleted.' });
+});
+
+router.delete('/stores/:id', requireAdmin, deleteBusinessRoute);
+router.delete('/businesses/:id', requireAdmin, deleteBusinessRoute);
+
 router.put('/businesses/:id', requireAdmin, asyncHandler(async (req, res) => {
   const patch: Record<string, unknown> = {};
   for (const field of [
@@ -633,6 +659,37 @@ router.get('/orders', requireAdmin, asyncHandler(async (req, res) => {
   res.json({ orders });
 }));
 
+router.delete('/orders/:id', requireAdmin, asyncHandler(async (req, res) => {
+  const store = getStore();
+  const order = await store.findOrder(req.params.id);
+  if (!order) {
+    return res.status(404).json({ error: 'Order not found.' });
+  }
+  const deleted = await store.deleteOrder(order.id);
+  if (!deleted) {
+    return res.status(409).json({ error: 'Order could not be deleted.' });
+  }
+  await logActivity({
+    actor: req.user!,
+    action: 'ORDER_DELETED',
+    targetType: 'order',
+    targetId: order.id,
+    details: `Permanently deleted order ${order.orderNumber}.`,
+  });
+  res.json({ success: true, id: order.id, message: 'Order permanently deleted.' });
+}));
+
+router.delete('/orders', requireAdmin, asyncHandler(async (_req, res) => {
+  const removed = await getStore().clearOrders();
+  await logActivity({
+    actor: _req.user!,
+    action: 'ORDERS_CLEARED',
+    targetType: 'order',
+    details: `Permanently deleted ${removed} order(s).`,
+  });
+  res.json({ success: true, removed, message: `${removed} order(s) permanently deleted.` });
+}));
+
 router.patch('/orders/:id', requireAdmin, asyncHandler(async (req, res) => {
   const store = getStore();
   const order = await store.findOrder(req.params.id);
@@ -726,6 +783,11 @@ router.get('/activity-logs', requireAdmin, asyncHandler(async (req, res) => {
   res.json({ logs });
 }));
 
+router.delete('/activity-logs', requireAdmin, asyncHandler(async (_req, res) => {
+  const removed = await getStore().clearActivityLogs();
+  res.json({ success: true, removed, message: `${removed} activity log(s) permanently deleted.` });
+}));
+
 router.get('/emails', requireAdmin, asyncHandler(async (req, res) => {
   const limit = Math.min(100, Math.max(1, toNumber(req.query.limit, 40)));
   const emails = await getStore().listEmails(limit);
@@ -742,6 +804,14 @@ router.get('/emails', requireAdmin, asyncHandler(async (req, res) => {
     // use rather than any single provider's key.
     deliveryConfigured: isEmailDeliveryConfigured(),  });
 }));
+
+const clearEmailLogsRoute = asyncHandler(async (_req, res) => {
+  const removed = await getStore().clearEmails();
+  res.json({ success: true, removed, message: `${removed} email log(s) permanently deleted.` });
+});
+
+router.delete('/email-logs', requireAdmin, clearEmailLogsRoute);
+router.delete('/emails', requireAdmin, clearEmailLogsRoute);
 
 router.post('/uploads', requireAdmin, asyncHandler(async (req, res) => {
   try {

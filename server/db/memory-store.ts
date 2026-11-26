@@ -277,6 +277,16 @@ export class MemoryStore implements Store {
     return clone(this.tables.businesses[index]);
   }
 
+  async deleteBusiness(id: string): Promise<boolean> {
+    if (!id || id === 'BIZ-001') return false;
+    const index = this.tables.businesses.findIndex(b => b.id === id);
+    if (index === -1) return false;
+    this.tables.businesses.splice(index, 1);
+    this.tables.products = this.tables.products.filter(product => product.businessId !== id);
+    this.flush();
+    return true;
+  }
+
   async getSettings(): Promise<AppSettings> {
     return clone(this.tables.settings);
   }
@@ -437,6 +447,21 @@ export class MemoryStore implements Store {
     return this.tables.orders.find(o => o.id === idOrNumber || o.orderNumber === idOrNumber) || null;
   }
 
+  async deleteOrder(id: string): Promise<boolean> {
+    const index = this.tables.orders.findIndex(o => o.id === id);
+    if (index === -1) return false;
+    this.tables.orders.splice(index, 1);
+    this.flush();
+    return true;
+  }
+
+  async clearOrders(): Promise<number> {
+    const removed = this.tables.orders.length;
+    this.tables.orders = [];
+    if (removed) this.flush();
+    return removed;
+  }
+
   async updateOrder(id: string, patch: Partial<Order>): Promise<Order | null> {
     const index = this.tables.orders.findIndex(o => o.id === id);
     if (index === -1) return null;
@@ -553,6 +578,13 @@ export class MemoryStore implements Store {
     return clone(this.tables.activityLogs.slice(0, limit));
   }
 
+  async clearActivityLogs(): Promise<number> {
+    const removed = this.tables.activityLogs.length;
+    this.tables.activityLogs = [];
+    if (removed) this.flush();
+    return removed;
+  }
+
   async createNotification(notification: NotificationItem): Promise<NotificationItem> {
     this.tables.notifications.unshift(notification);
     this.flush();
@@ -579,6 +611,13 @@ export class MemoryStore implements Store {
 
   async listEmails(limit: number): Promise<EmailRecord[]> {
     return clone(this.tables.emails.slice(0, limit));
+  }
+
+  async clearEmails(): Promise<number> {
+    const removed = this.tables.emails.length;
+    this.tables.emails = [];
+    if (removed) this.flush();
+    return removed;
   }
 
   async nextCounter(name: string, startAt = 1): Promise<number> {

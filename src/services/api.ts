@@ -316,6 +316,18 @@ export const api = {
     });
   },
 
+  async deleteAdminBusiness(id: string) {
+    return this.adminRequest<{ success: boolean; id: string; message: string }>(`/api/admin/businesses/${id}`, {
+      method: 'DELETE',
+    });
+  },
+
+  async deleteAdminStore(id: string) {
+    return this.adminRequest<{ success: boolean; id: string; message: string }>(`/api/admin/stores/${id}`, {
+      method: 'DELETE',
+    });
+  },
+
   async getAdminProducts(params: Record<string, string> = {}) {
     const query = new URLSearchParams(params).toString();
     return this.adminRequest<ProductPageResponse>(`/api/admin/products?${query}`);
@@ -384,6 +396,18 @@ export const api = {
     return data.orders;
   },
 
+  async deleteAdminOrder(id: string) {
+    return this.adminRequest<{ success: boolean; id: string; message: string }>(`/api/admin/orders/${id}`, {
+      method: 'DELETE',
+    });
+  },
+
+  async clearAdminOrders() {
+    return this.adminRequest<{ success: boolean; removed: number; message: string }>('/api/admin/orders', {
+      method: 'DELETE',
+    });
+  },
+
   async updateAdminOrder(id: string, payload: { status?: string; paymentStatus?: string }) {
     return this.adminRequest<{ success: boolean; order: Order }>(`/api/admin/orders/${id}`, {
       method: 'PATCH',
@@ -417,12 +441,24 @@ export const api = {
     return data.logs;
   },
 
+  async clearAdminActivityLogs() {
+    return this.adminRequest<{ success: boolean; removed: number; message: string }>('/api/admin/activity-logs', {
+      method: 'DELETE',
+    });
+  },
+
   async getAdminEmails(limit = 40) {
     const data = await this.adminRequest<{
       emails: Array<Pick<{ to: string; subject: string }, 'to' | 'subject'> & { id: string; purpose: string; status: string; sentAt: string }>;
       deliveryConfigured: boolean;
     }>(`/api/admin/emails?limit=${limit}`);
     return data;
+  },
+
+  async clearAdminEmailLogs() {
+    return this.adminRequest<{ success: boolean; removed: number; message: string }>('/api/admin/email-logs', {
+      method: 'DELETE',
+    });
   },
 
   async getAdminSettings() {

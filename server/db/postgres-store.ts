@@ -500,6 +500,33 @@ export class PostgresStore implements Store {
     return mapBusiness(rows[0]);
   }
 
+  async deleteBusiness(id: string): Promise<boolean> {
+    if (!id || id === 'BIZ-001') return false;
+    return this.withTransaction(async client => {
+      const existing = await client.query('SELECT id FROM businesses WHERE id = $1', [id]);
+      if (!existing.rowCount) return false;
+      const refs = await client.query(
+        `SELECT DISTINCT col.table_schema, col.table_name, col.column_name
+         FROM information_schema.columns col
+         JOIN information_schema.tables tbl
+           ON tbl.table_schema = col.table_schema
+          AND tbl.table_name = col.table_name
+         WHERE tbl.table_type = 'BASE TABLE'
+           AND col.table_schema = current_schema()
+           AND col.column_name = 'business_id'
+           AND col.table_name <> 'businesses'`,
+      );
+      for (const ref of refs.rows) {
+        const schema = String(ref.table_schema).replace(/"/g, '""');
+        const table = String(ref.table_name).replace(/"/g, '""');
+        const column = String(ref.column_name).replace(/"/g, '""');
+        await client.query(`DELETE FROM "${schema}"."${table}" WHERE "${column}" = $1`, [id]);
+      }
+      const result = await client.query('DELETE FROM businesses WHERE id = $1', [id]);
+      return (result.rowCount || 0) > 0;
+    });
+  }
+
   async updateBusiness(id: string, patch: Partial<Business>): Promise<Business | null> {
     const map: Record<string, string> = {
       ownerId: 'owner_id', name: 'name', type: 'type', description: 'description', phone: 'phone',
@@ -836,6 +863,28 @@ export class PostgresStore implements Store {
     return rows[0] ? mapOrder(rows[0]) : null;
   }
 
+  async deleteOrder(id: string): Promise<boolean> {
+    return this.withTransaction(async client => {
+      const hasOrderItems = await client.query("SELECT to_regclass('public.order_items') AS name");
+      if (hasOrderItems.rows[0]?.name) {
+        await client.query('DELETE FROM public.order_items WHERE order_id = $1', [id]);
+      }
+      const result = await client.query('DELETE FROM orders WHERE id = $1', [id]);
+      return (result.rowCount || 0) > 0;
+    });
+  }
+
+  async clearOrders(): Promise<number> {
+    return this.withTransaction(async client => {
+      const hasOrderItems = await client.query("SELECT to_regclass('public.order_items') AS name");
+      if (hasOrderItems.rows[0]?.name) {
+        await client.query('DELETE FROM public.order_items');
+      }
+      const result = await client.query('DELETE FROM orders');
+      return result.rowCount || 0;
+    });
+  }
+
   async updateOrder(id: string, patch: Partial<Order>): Promise<Order | null> {
     const map: Record<string, string> = {
       status: 'status', paymentStatus: 'payment_status', items: 'items', total: 'total',
@@ -1024,6 +1073,11 @@ export class PostgresStore implements Store {
     return rows.map(mapActivityLog);
   }
 
+  async clearActivityLogs(): Promise<number> {
+    const rows = await this.query('DELETE FROM activity_logs RETURNING id');
+    return rows.length;
+  }
+
   async createNotification(notification: NotificationItem): Promise<NotificationItem> {
     const rows = await this.query(
       `INSERT INTO notifications (id, user_id, title, message, type, link, read, created_at)
@@ -1056,6 +1110,11 @@ export class PostgresStore implements Store {
   async listEmails(limit: number): Promise<EmailRecord[]> {
     const rows = await this.query('SELECT * FROM emails ORDER BY sent_at DESC LIMIT $1', [limit]);
     return rows.map(mapEmail);
+  }
+
+  async clearEmails(): Promise<number> {
+    const rows = await this.query('DELETE FROM emails RETURNING id');
+    return rows.length;
   }
 
   async nextCounter(name: string, startAt = 1): Promise<number> {

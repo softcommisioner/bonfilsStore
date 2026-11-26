@@ -113,6 +113,7 @@ export interface Store {
   findBusinessByOwner(ownerId: string): Promise<Business | null>;
   createBusiness(business: Business): Promise<Business>;
   updateBusiness(id: string, patch: Partial<Business>): Promise<Business | null>;
+  deleteBusiness(id: string): Promise<boolean>;
 
   getSettings(): Promise<AppSettings>;
   updateSettings(patch: Partial<AppSettings>): Promise<AppSettings>;
@@ -134,6 +135,8 @@ export interface Store {
 
   listOrders(query: OrderQuery): Promise<Order[]>;
   findOrder(idOrNumber: string): Promise<Order | null>;
+  deleteOrder(id: string): Promise<boolean>;
+  clearOrders(): Promise<number>;
   updateOrder(id: string, patch: Partial<Order>): Promise<Order | null>;
   updateOrderItemsForSeller(
     orderId: string,
@@ -157,6 +160,7 @@ export interface Store {
 
   addActivityLog(log: AdminActivityLog): Promise<void>;
   listActivityLogs(limit: number): Promise<AdminActivityLog[]>;
+  clearActivityLogs(): Promise<number>;
 
   createNotification(notification: NotificationItem): Promise<NotificationItem>;
   listNotifications(userId: string): Promise<NotificationItem[]>;
@@ -164,6 +168,7 @@ export interface Store {
 
   recordEmail(email: EmailRecord): Promise<void>;
   listEmails(limit: number): Promise<EmailRecord[]>;
+  clearEmails(): Promise<number>;
 
   nextCounter(name: string, startAt?: number): Promise<number>;
 

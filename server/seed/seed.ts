@@ -14,12 +14,10 @@ function log(message: string) {
 }
 
 const DEMO_PAYMENT_SANITIZATION_COUNTER = 'demo-payment-details-sanitized-v1';
+const PRODUCTION_DATA_RESET_COUNTER = 'production-data-reset-v1';
 
 const DEMO_PAYMENT_NAME_MATCHERS: Record<string, string[]> = {
   [OFFICIAL_STORE_ID]: ['bonfils'],
-  'BIZ-002': ['rukundo'],
-  'BIZ-003': ['kevin'],
-  'BIZ-004': ['abc imports'],
 };
 
 async function sanitizeDemoPaymentDetails(store: Store): Promise<void> {
@@ -267,7 +265,21 @@ async function syncBusinessProductCounts(store: Store): Promise<void> {
   }
 }
 
+async function resetProductionData(store: Store): Promise<void> {
+  const run = await store.nextCounter(PRODUCTION_DATA_RESET_COUNTER, 1);
+  if (run !== 1) return;
+  let stores = 0;
+  for (const business of await store.listBusinesses()) {
+    if (business.id !== OFFICIAL_STORE_ID && await store.deleteBusiness(business.id)) stores += 1;
+  }
+  const orders = await store.clearOrders();
+  const emails = await store.clearEmails();
+  const logs = await store.clearActivityLogs();
+  log(`one-time production data reset: ${stores} store(s), ${orders} order(s), ${emails} email(s), ${logs} log(s)`);
+}
+
 export async function runSeed(store: Store = getStore()): Promise<void> {
+  await resetProductionData(store);
   await ensureOfficialStore(store);
   await purgeLegacyDemoProducts(store);
   await ensureSuperAdmin(store);
