@@ -173,7 +173,10 @@ router.delete('/products/:id', asyncHandler(async (req, res) => {
     return res.status(400).json({ error: 'Featured products must be unfeatured by the Super Admin before removal.' });
   }
 
-  await store.deleteProduct(existing.id);
+  const deleted = await store.deleteProduct(existing.id);
+  if (!deleted) {
+    return res.status(409).json({ error: 'Product was not deleted. Please retry.' });
+  }
   await logActivity({
     actor: req.user!,
     action: 'PRODUCT_DELETED',
@@ -181,7 +184,7 @@ router.delete('/products/:id', asyncHandler(async (req, res) => {
     targetId: existing.id,
     details: `Product "${existing.title}" removed.`,
   });
-  res.json({ success: true, message: 'Product removed.' });
+  res.json({ success: true, message: 'Product removed.', id: existing.id });
 }));
 
 router.patch('/orders/:orderId/status', asyncHandler(async (req, res) => {

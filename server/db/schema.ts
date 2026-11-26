@@ -523,6 +523,50 @@ BEGIN
   END LOOP;
 END $nullable_columns$;
 
+INSERT INTO counters (name, value)
+VALUES ('demo-products-purged-v1', 0)
+ON CONFLICT (name) DO NOTHING;
+
+DO $product_cleanup$
+DECLARE
+  dependent RECORD;
+BEGIN
+  IF COALESCE((SELECT value FROM counters WHERE name = 'demo-products-purged-v1'), 0) = 0 THEN
+    FOR dependent IN
+      SELECT DISTINCT col.table_schema, col.table_name, col.column_name
+      FROM information_schema.columns col
+      JOIN information_schema.tables tbl
+        ON tbl.table_schema = col.table_schema
+       AND tbl.table_name = col.table_name
+      WHERE tbl.table_type = 'BASE TABLE'
+        AND col.table_schema = current_schema()
+        AND col.column_name = 'product_id'
+        AND col.table_name <> 'products'
+      UNION
+      SELECT n.nspname AS table_schema, c.relname AS table_name, a.attname AS column_name
+      FROM pg_constraint con
+      JOIN pg_class c ON c.oid = con.conrelid
+      JOIN pg_namespace n ON n.oid = c.relnamespace
+      JOIN LATERAL unnest(con.conkey) AS k(attnum) ON TRUE
+      JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum = k.attnum
+      WHERE con.contype = 'f'
+        AND con.confrelid = to_regclass('public.products')
+        AND n.nspname = current_schema()
+        AND c.relname <> 'products'
+        AND array_length(con.conkey, 1) = 1
+    LOOP
+      EXECUTE format(
+        'DELETE FROM %I.%I WHERE %I::text = ANY (ARRAY(SELECT id::text FROM products))',
+        dependent.table_schema, dependent.table_name, dependent.column_name
+      );
+    END LOOP;
+
+    DELETE FROM products;
+    UPDATE businesses SET total_products = 0, total_sales = 0;
+    UPDATE counters SET value = 1 WHERE name = 'demo-products-purged-v1';
+  END IF;
+END $product_cleanup$;
+
 INSERT INTO app_settings (id, usd_to_rwf_rate)
 VALUES ('global', 1350)
 ON CONFLICT (id) DO NOTHING;

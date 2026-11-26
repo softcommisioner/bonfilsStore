@@ -754,9 +754,57 @@ export class PostgresStore implements Store {
     return rows[0] ? mapProduct(rows[0]) : null;
   }
 
+  private async removeProductDependencies(client: PoolClient, ids: string[]): Promise<void> {
+    if (!ids.length) return;
+    const references = await client.query<{ table_schema: string; table_name: string; column_name: string }>(
+      `SELECT DISTINCT table_schema, table_name, column_name
+       FROM information_schema.columns
+       WHERE table_schema = current_schema()
+         AND column_name = 'product_id'
+         AND table_name <> 'products'
+       UNION
+       SELECT n.nspname AS table_schema, c.relname AS table_name, a.attname AS column_name
+       FROM pg_constraint con
+       JOIN pg_class c ON c.oid = con.conrelid
+       JOIN pg_namespace n ON n.oid = c.relnamespace
+       JOIN LATERAL unnest(con.conkey) AS k(attnum) ON TRUE
+       JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum = k.attnum
+       WHERE con.contype = 'f'
+         AND con.confrelid = to_regclass('public.products')
+         AND n.nspname = current_schema()
+         AND c.relname <> 'products'
+         AND array_length(con.conkey, 1) = 1`,
+    );
+    const quote = (value: string) => `"${value.replace(/"/g, '""')}"`;
+    for (const reference of references.rows) {
+      await client.query(
+        `DELETE FROM ${quote(reference.table_schema)}.${quote(reference.table_name)}
+         WHERE ${quote(reference.column_name)}::text = ANY($1::text[])`,
+        [ids],
+      );
+    }
+  }
+
   async deleteProduct(id: string): Promise<boolean> {
-    const rows = await this.query('DELETE FROM products WHERE id = $1 RETURNING id', [id]);
-    return rows.length > 0;
+    if (!id) return false;
+    return this.withTransaction(async client => {
+      const existing = await client.query('SELECT id FROM products WHERE id = $1', [id]);
+      if (!existing.rows.length) return false;
+      await this.removeProductDependencies(client, [id]);
+      const deleted = await client.query('DELETE FROM products WHERE id = $1', [id]);
+      return (deleted.rowCount ?? 0) > 0;
+    });
+  }
+
+  async deleteAllProducts(): Promise<number> {
+    return this.withTransaction(async client => {
+      const current = await client.query<{ id: string }>('SELECT id FROM products');
+      const ids = current.rows.map(row => row.id);
+      if (!ids.length) return 0;
+      await this.removeProductDependencies(client, ids);
+      const deleted = await client.query('DELETE FROM products');
+      return deleted.rowCount ?? 0;
+    });
   }
 
   async listOrders(query: OrderQuery): Promise<Order[]> {

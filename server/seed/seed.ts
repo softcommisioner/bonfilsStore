@@ -6,7 +6,7 @@ import { hasSuperAdminRole } from '../middleware.js';
 import type { Business, Category, Product } from '../../src/types.js';
 import {
   buildDemoUser, CATEGORY_RENAMES, demoUsers, OFFICIAL_STORE_ID, OFFICIAL_STORE_NAME,
-  remapCategoryImageUrls, RETIRED_CATEGORIES, seedBusinesses, seedCategories, seedProducts,
+  remapCategoryImageUrls, RETIRED_CATEGORIES, seedBusinesses, seedCategories,
 } from './catalog.js';
 
 function log(message: string) {
@@ -241,16 +241,19 @@ async function seedDemoUsersIfMissing(store: Store) {
   }
 }
 
-async function seedProductsIfMissing(store: Store) {
-  let created = 0;
-  for (const product of seedProducts) {
-    const existing = await store.findProduct(product.id);
-    if (existing) continue;
-    await store.createProduct(product);
-    created += 1;
-  }
-  log(`products ready (${created} created, ${seedProducts.length} total)`);
+const LEGACY_DEMO_PRODUCT_IDS = new Set(
+  Array.from({ length: 31 }, (_, index) => `PRD-${100 + index}`),
+);
 
+async function purgeLegacyDemoProducts(store: Store): Promise<number> {
+  const products = await store.listAllProducts();
+  if (!products.some(product => LEGACY_DEMO_PRODUCT_IDS.has(product.id))) return 0;
+  const deleted = await store.deleteAllProducts();
+  log(`demo product cleanup removed ${deleted} product(s)`);
+  return deleted;
+}
+
+async function syncBusinessProductCounts(store: Store): Promise<void> {
   const counts: Record<string, { products: number; sales: number }> = {};
   for (const product of await store.listAllProducts()) {
     const entry = counts[product.businessId] || { products: 0, sales: 0 };
@@ -259,21 +262,21 @@ async function seedProductsIfMissing(store: Store) {
     counts[product.businessId] = entry;
   }
   for (const business of await store.listBusinesses()) {
-    const entry = counts[business.id];
-    if (!entry) continue;
+    const entry = counts[business.id] || { products: 0, sales: 0 };
     await store.updateBusiness(business.id, { totalProducts: entry.products, totalSales: entry.sales });
   }
 }
 
 export async function runSeed(store: Store = getStore()): Promise<void> {
   await ensureOfficialStore(store);
+  await purgeLegacyDemoProducts(store);
   await ensureSuperAdmin(store);
   await migrateCategoryStructure(store);
   await seedCategoriesIfMissing(store);
   await seedBusinessesIfMissing(store);
   await sanitizeDemoPaymentDetails(store);
   await seedDemoUsersIfMissing(store);
-  await seedProductsIfMissing(store);
+  await syncBusinessProductCounts(store);
   log('seeding complete');
 }
 

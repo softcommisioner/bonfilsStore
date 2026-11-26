@@ -494,13 +494,34 @@ router.put('/products/:id', requireAdmin, asyncHandler(async (req, res) => {
   res.json({ success: true, product: updated });
 }));
 
+const purgeAllProducts = asyncHandler(async (req, res) => {
+  const store = getStore();
+  const deleted = await store.deleteAllProducts();
+  for (const business of await store.listBusinesses()) {
+    await store.updateBusiness(business.id, { totalProducts: 0, totalSales: 0 });
+  }
+  await logActivity({
+    actor: req.user!,
+    action: 'PRODUCTS_PURGED',
+    targetType: 'product',
+    details: `Permanently deleted ${deleted} product(s).`,
+  });
+  res.json({ success: true, deleted, message: `Deleted ${deleted} product(s).` });
+});
+
+router.delete('/products/all', requireAdmin, purgeAllProducts);
+router.post('/products/purge-demo', requireAdmin, purgeAllProducts);
+
 router.delete('/products/:id', requireAdmin, asyncHandler(async (req, res) => {
   const store = getStore();
   const existing = await store.findProduct(req.params.id);
   if (!existing) {
     return res.status(404).json({ error: 'Product not found.' });
   }
-  await store.deleteProduct(existing.id);
+  const deleted = await store.deleteProduct(existing.id);
+  if (!deleted) {
+    return res.status(409).json({ error: 'Product was not deleted. Please retry.' });
+  }
   await logActivity({
     actor: req.user!,
     action: 'PRODUCT_DELETED',
@@ -508,7 +529,7 @@ router.delete('/products/:id', requireAdmin, asyncHandler(async (req, res) => {
     targetId: existing.id,
     details: `Deleted product "${existing.title}".`,
   });
-  res.json({ success: true, message: 'Product deleted.' });
+  res.json({ success: true, message: 'Product deleted.', id: existing.id });
 }));
 
 // --------------------------------------------------------------- categories

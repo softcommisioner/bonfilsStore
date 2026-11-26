@@ -335,8 +335,20 @@ export const api = {
   },
 
   async deleteAdminProduct(id: string) {
-    return this.adminRequest<{ success: boolean; message: string }>(`/api/admin/products/${id}`, {
+    return this.adminRequest<{ success: boolean; message: string; id?: string }>(`/api/admin/products/${id}`, {
       method: 'DELETE',
+    });
+  },
+
+  async deleteAllAdminProducts() {
+    return this.adminRequest<{ success: boolean; deleted: number; message: string }>('/api/admin/products/all', {
+      method: 'DELETE',
+    });
+  },
+
+  async purgeDemoProducts() {
+    return this.adminRequest<{ success: boolean; deleted: number; message: string }>('/api/admin/products/purge-demo', {
+      method: 'POST',
     });
   },
 

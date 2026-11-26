@@ -130,6 +130,7 @@ export interface Store {
   createProduct(product: Product): Promise<Product>;
   updateProduct(id: string, patch: Partial<Product>): Promise<Product | null>;
   deleteProduct(id: string): Promise<boolean>;
+  deleteAllProducts(): Promise<number>;
 
   listOrders(query: OrderQuery): Promise<Order[]>;
   findOrder(idOrNumber: string): Promise<Order | null>;

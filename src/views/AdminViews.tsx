@@ -475,13 +475,38 @@ export const AdminViews: React.FC<AdminViewsProps> = ({ onNavigate }) => {
   };
 
   const removeProduct = async (product: Product) => {
-    if (!window.confirm(`Delete "${product.title}"? This cannot be undone.`)) return;
+    if (!window.confirm(`Permanently delete "${product.title}"? This cannot be undone.`)) return;
+    setBusy(true);
+    setError('');
     try {
-      await api.deleteAdminProduct(product.id);
-      flash('Product deleted.');
+      const result = await api.deleteAdminProduct(product.id);
+      if (!result.success) throw new Error(result.message || 'Product was not deleted.');
+      setProducts(current => current.filter(item => item.id !== product.id));
+      setProductTotal(current => Math.max(0, current - 1));
       await loadAll();
+      flash(result.message || 'Product deleted.');
     } catch (err: any) {
       reportError(err, 'Could not delete the product.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const clearAllProducts = async () => {
+    if (!window.confirm('Permanently delete ALL products? Categories, stores and user accounts will be kept. This cannot be undone.')) return;
+    setBusy(true);
+    setError('');
+    try {
+      const result = await api.deleteAllAdminProducts();
+      if (!result.success) throw new Error(result.message || 'Products were not deleted.');
+      setProducts([]);
+      setProductTotal(0);
+      await loadAll();
+      flash(result.message || `Deleted ${result.deleted} product(s).`);
+    } catch (err: any) {
+      reportError(err, 'Could not clear the catalog.');
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -801,6 +826,13 @@ export const AdminViews: React.FC<AdminViewsProps> = ({ onNavigate }) => {
                     className="pl-8 pr-3 py-1.5 bg-[#1C1C1C] border border-[#2E2E2E] rounded-lg text-[11px] text-white focus:border-[#FF6A00] focus:outline-none"
                   />
                 </div>
+                <button
+                  className="px-2.5 py-1.5 border border-red-500/40 rounded-lg text-[11px] text-red-300 hover:bg-red-500/10 cursor-pointer disabled:opacity-50"
+                  onClick={clearAllProducts}
+                  disabled={busy || !productTotal}
+                >
+                  Clear All Products
+                </button>
                 <button
                   className={primaryButton}
                   onClick={() => {

@@ -417,6 +417,13 @@ export class MemoryStore implements Store {
     return true;
   }
 
+  async deleteAllProducts(): Promise<number> {
+    const deleted = this.tables.products.length;
+    this.tables.products = [];
+    if (deleted) this.flush();
+    return deleted;
+  }
+
   async listOrders(query: OrderQuery): Promise<Order[]> {
     let results = [...this.tables.orders];
     if (query.customerId) results = results.filter(o => o.customerId === query.customerId);
