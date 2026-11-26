@@ -1,6 +1,6 @@
 import type {
   User, Business, Product, ProductFulfillmentStatus, Order, OrderItem, ChinaRequest, ShippingOrder,
-  AdminActivityLog, EmailRecord, NotificationItem, Category, AppSettings
+  AdminActivityLog, EmailRecord, NotificationItem, Category, AppSettings, AdminStats
 } from '../../src/types.js';
 
 export type UserRecord = User & { passwordHash: string; passwordSalt: string };
@@ -116,6 +116,7 @@ export interface Store {
   deleteBusiness(id: string): Promise<boolean>;
 
   getSettings(): Promise<AppSettings>;
+  getAdminStats(): Promise<AdminStats>;
   updateSettings(patch: Partial<AppSettings>): Promise<AppSettings>;
 
   listCategories(includeInactive?: boolean): Promise<Category[]>;
@@ -124,6 +125,7 @@ export interface Store {
   updateCategory(id: string, patch: Partial<Category>): Promise<Category | null>;
   deleteCategory(id: string): Promise<boolean>;
   countProductsByCategory(): Promise<Record<string, number>>;
+  countProductsByBusiness(): Promise<Record<string, number>>;
 
   listProducts(query: ProductQuery): Promise<ProductPage>;
   listAllProducts(): Promise<Product[]>;

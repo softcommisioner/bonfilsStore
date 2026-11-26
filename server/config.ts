@@ -119,6 +119,7 @@ export const config = {
   isSmtpConfigured: Boolean(gmailUser && gmailAppPassword),
   geminiApiKey,
   geminiModel: firstDefined(process.env.GEMINI_MODEL) || 'gemini-2.5-flash',
+  geminiPolishEnabled: toBool(process.env.AI_LLM_POLISH_ENABLED, false),
   isGeminiConfigured: Boolean(geminiApiKey),
   blobToken: firstDefined(process.env.BLOB_READ_WRITE_TOKEN),
   superAdminEmail: firstDefined(process.env.SUPER_ADMIN_EMAIL),

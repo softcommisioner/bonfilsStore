@@ -9,6 +9,7 @@ interface SafeImageProps {
   className?: string;
   imgClassName?: string;
   loading?: 'lazy' | 'eager';
+  fetchPriority?: 'high' | 'low' | 'auto';
   sizes?: string;
 }
 
@@ -25,6 +26,7 @@ export const SafeImage: React.FC<SafeImageProps> = ({
   className = '',
   imgClassName = '',
   loading = 'lazy',
+  fetchPriority = 'low',
   sizes,
 }) => {
   const placeholder = neutralPlaceholder(label || alt);
@@ -39,8 +41,11 @@ export const SafeImage: React.FC<SafeImageProps> = ({
       <img
         src={current}
         alt={alt}
+        width={600}
+        height={600}
         loading={loading}
         decoding="async"
+        fetchPriority={fetchPriority}
         sizes={sizes}
         onError={() => {
           if (current !== placeholder) setCurrent(placeholder);

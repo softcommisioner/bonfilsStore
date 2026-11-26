@@ -320,6 +320,7 @@ export interface SourcingAssistantResponse {
   quickReplies: string[];
   summary?: SourcingAssistantSummary;
   request?: ChinaRequest;
+  submit?: boolean;
   error?: string;
 }
 

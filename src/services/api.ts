@@ -14,6 +14,10 @@ export interface ProductPageResponse extends Paginated<Product> {
   products: Product[];
 }
 
+interface ApiRequestOptions extends RequestInit {
+  timeoutMs?: number;
+}
+
 const OFFICIAL_STORE_ID = 'BIZ-001';
 const OFFICIAL_STORE: Business = {
   id: OFFICIAL_STORE_ID,
@@ -109,17 +113,17 @@ export const api = {
   },
 
   // ---------------------------------------------------------------- requests
-  async request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+  async request<T>(endpoint: string, options: ApiRequestOptions = {}): Promise<T> {
     return this.send<T>(endpoint, options, this.getToken(), 'app');
   },
 
-  async adminRequest<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+  async adminRequest<T>(endpoint: string, options: ApiRequestOptions = {}): Promise<T> {
     return this.send<T>(endpoint, options, this.getAdminToken(), 'admin');
   },
 
   async send<T>(
     endpoint: string,
-    options: RequestInit,
+    options: ApiRequestOptions,
     token: string | null,
     tokenType: 'app' | 'admin' = 'app',
     allowRetry = true,
@@ -132,11 +136,23 @@ export const api = {
       headers['Authorization'] = `Bearer ${token}`;
     }
 
+    const controller = new AbortController();
+    const timeoutMs = options.timeoutMs;
+    const timeoutTimer = timeoutMs && timeoutMs > 0
+      ? setTimeout(() => controller.abort(), timeoutMs)
+      : undefined;
     let response: Response;
     try {
-      response = await fetch(endpoint, { ...options, headers });
+      response = await fetch(endpoint, {
+        ...options,
+        headers,
+        signal: options.signal || controller.signal,
+      });
     } catch {
+      if (controller.signal.aborted) throw new Error('The server took too long to respond. Please try again.');
       throw new Error('Network error. Please check your connection and try again.');
+    } finally {
+      if (timeoutTimer) clearTimeout(timeoutTimer);
     }
 
     const refreshedToken = response.headers.get('x-session-token');
@@ -270,7 +286,7 @@ export const api = {
   },
 
   async getAdminStats() {
-    const data = await this.adminRequest<{ stats: AdminStats }>('/api/admin/stats');
+    const data = await this.adminRequest<{ stats: AdminStats }>('/api/admin/stats', { timeoutMs: 4500 });
     return data.stats;
   },
 

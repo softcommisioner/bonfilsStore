@@ -2,11 +2,12 @@ import React from 'react';
 import { Star, ShoppingCart, ShieldCheck, Store, Truck, ImageOff, CheckCircle2 } from 'lucide-react';
 import { fulfillmentStatusLabel, type Product } from '../types';
 import { useCart } from '../context/CartContext';
-import { useProductImage } from '../services/images';
+import { neutralPlaceholder, preloadProductImage, useProductImage } from '../services/images';
 
 interface ProductCardProps {
   product: Product;
   onNavigate: (route: string) => void;
+  priority?: boolean;
 }
 
 /** 1234 -> "1.2k", 14500 -> "14.5k" so sold counts never blow out the row. */
@@ -38,9 +39,9 @@ const RatingStars: React.FC<{ rating: number; className?: string }> = ({ rating,
   );
 };
 
-export const ProductCard: React.FC<ProductCardProps> = ({ product, onNavigate }) => {
+export const ProductCard: React.FC<ProductCardProps> = ({ product, onNavigate, priority = false }) => {
   const { addItem } = useCart();
-  const { src, onError } = useProductImage(product);
+  const { src, onError, candidates } = useProductImage(product);
 
   const inStock = product.stock > 0;
   const lowStock = inStock && product.stock <= 5;
@@ -63,18 +64,31 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onNavigate })
     if (inStock) addItem(product, 1);
   };
 
+  const preloadDetailImage = () => {
+    for (const candidate of candidates.slice(0, 2)) preloadProductImage(candidate);
+  };
+
   return (
     <article
       onClick={() => onNavigate(`/products/${product.id}`)}
+      onMouseEnter={preloadDetailImage}
+      onFocus={preloadDetailImage}
+      tabIndex={0}
       className="group flex h-full flex-col overflow-hidden rounded-xl border border-[#E8E8E6] bg-white transition-all duration-200 hover:border-[#FF6A00]/50 hover:shadow-[0_8px_24px_-8px_rgba(0,0,0,0.15)] cursor-pointer"
     >
       {/* Photography: square, neutral field, product letterboxed like a real listing */}
-      <div className="relative aspect-square w-full overflow-hidden bg-[#FAFAF9]">
+      <div
+        className="relative aspect-square w-full overflow-hidden bg-[#FAFAF9]"
+        style={{ backgroundImage: `url("${neutralPlaceholder(product.title)}")`, backgroundSize: 'cover' }}
+      >
         <img
           src={src}
           alt={product.title}
-          loading="lazy"
+          width={600}
+          height={600}
+          loading={priority ? 'eager' : 'lazy'}
           decoding="async"
+          fetchPriority={priority ? 'high' : 'low'}
           referrerPolicy="no-referrer"
           onError={onError}
           className={`h-full w-full object-contain p-3 transition-transform duration-300 group-hover:scale-[1.06] ${

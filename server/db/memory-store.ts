@@ -3,7 +3,7 @@ import path from 'path';
 import {
   normalizeAppSettings, normalizeEstimatedDeliveryDays, normalizeFulfillmentStatus,
   type AppSettings, type Business, type Product, type Order, type OrderItem, type ChinaRequest, type ShippingOrder, type Category,
-  type AdminActivityLog, type EmailRecord, type NotificationItem
+  type AdminActivityLog, type EmailRecord, type NotificationItem, type AdminStats
 } from '../../src/types.js';
 import {
   InsufficientStockError,
@@ -301,6 +301,70 @@ export class MemoryStore implements Store {
     return clone(this.tables.settings);
   }
 
+  async getAdminStats(): Promise<AdminStats> {
+    const users = this.tables.users;
+    const businesses = this.tables.businesses;
+    const categories = this.tables.categories;
+    const products = this.tables.products;
+    const orders = this.tables.orders;
+    const chinaRequests = this.tables.chinaRequests;
+    const shipments = this.tables.shippingOrders;
+    const validOrders = orders.filter(order => order.status !== 'cancelled');
+    const revenue = validOrders.reduce((sum, order) => sum + order.total, 0);
+    const paidRevenue = validOrders
+      .filter(order => order.paymentStatus === 'paid')
+      .reduce((sum, order) => sum + order.total, 0);
+    const monthlyMap = new Map<string, { revenue: number; orders: number }>();
+    for (const order of validOrders) {
+      const key = new Date(order.createdAt).toISOString().slice(0, 7);
+      const entry = monthlyMap.get(key) || { revenue: 0, orders: 0 };
+      entry.revenue += order.total;
+      entry.orders += 1;
+      monthlyMap.set(key, entry);
+    }
+    const categoryMap = new Map<string, number>();
+    for (const product of products) {
+      categoryMap.set(product.category, (categoryMap.get(product.category) || 0) + 1);
+    }
+    const activeChinaStatuses = new Set([
+      'REQUEST_RECEIVED', 'UNDER_REVIEW', 'CONTACTING_CUSTOMER', 'PRODUCT_SEARCHING', 'SUPPLIER_FOUND',
+      'PRICE_NEGOTIATION', 'CUSTOMER_CONFIRMATION', 'PAYMENT_PENDING', 'PURCHASED', 'SHIPPING', 'IN_TRANSIT', 'ARRIVED',
+    ]);
+    return {
+      totalUsers: users.length,
+      totalCustomers: users.filter(user => user.roles.includes('customer')).length,
+      totalSellers: users.filter(user => user.roles.includes('seller')).length,
+      totalStaff: users.filter(user => user.roles.includes('staff')).length,
+      totalSuperAdmins: users.filter(user => user.roles.includes('super_admin')).length,
+      totalBusinesses: businesses.length,
+      totalProducts: products.length,
+      activeProducts: products.filter(product => product.isActive).length,
+      featuredProducts: products.filter(product => product.isFeatured).length,
+      outOfStockProducts: products.filter(product => product.stock === 0).length,
+      totalCategories: categories.length,
+      totalOrders: orders.length,
+      totalRevenue: Number(revenue.toFixed(2)),
+      pendingOrders: orders.filter(order => ['pending', 'processing', 'partially_shipped'].includes(order.status)).length,
+      chinaRequestsCount: chinaRequests.length,
+      activeChinaRequests: chinaRequests.filter(request => activeChinaStatuses.has(request.status)).length,
+      activeShipments: shipments.filter(shipment => shipment.status !== 'delivered').length,
+      paidRevenue: Number(paidRevenue.toFixed(2)),
+      pendingPaymentOrders: orders.filter(order => order.paymentStatus === 'pending').length,
+      lowStockProducts: products.filter(product => product.stock > 0 && product.stock <= 5).length,
+      latestOrders: [...orders]
+        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+        .slice(0, 8),
+      topProducts: [...products].sort((a, b) => b.salesCount - a.salesCount).slice(0, 8),
+      monthlyRevenue: Array.from(monthlyMap.entries())
+        .sort(([a], [b]) => a.localeCompare(b))
+        .slice(-12)
+        .map(([month, value]) => ({ month, revenue: Number(value.revenue.toFixed(2)), orders: value.orders })),
+      categoryBreakdown: Array.from(categoryMap.entries())
+        .map(([name, count]) => ({ name, count }))
+        .sort((a, b) => b.count - a.count),
+    };
+  }
+
   async listCategories(includeInactive = false): Promise<Category[]> {
     return this.tables.categories
       .filter(c => includeInactive || c.isActive)
@@ -338,6 +402,15 @@ export class MemoryStore implements Store {
     const counts: Record<string, number> = {};
     for (const product of this.tables.products) {
       counts[product.category] = (counts[product.category] || 0) + 1;
+    }
+    return counts;
+  }
+
+  async countProductsByBusiness(): Promise<Record<string, number>> {
+    const counts: Record<string, number> = {};
+    for (const product of this.tables.products) {
+      if (!product.businessId) continue;
+      counts[product.businessId] = (counts[product.businessId] || 0) + 1;
     }
     return counts;
   }

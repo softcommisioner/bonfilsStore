@@ -7,8 +7,6 @@ const ALLOWED_MIME = new Set([
   'image/png',
   'image/webp',
   'image/avif',
-  'image/gif',
-  'image/svg+xml',
 ]);
 
 export class UploadError extends Error {

@@ -67,24 +67,30 @@ export const SourcingAssistant: React.FC<SourcingAssistantProps> = ({ open, onCl
     setError('');
     setLoading(true);
 
-    const outgoing: ChatMessage[] = action ? [] : [{
+    const outgoing: ChatMessage[] = action === 'reset' ? [] : [{
       id: messageId.current++,
       role: 'user',
-      text: trimmed,
+      text: trimmed || 'Confirm & Submit Request',
     }];
+    setMessages(previous => [...previous, ...outgoing]);
 
     try {
-      const response: SourcingAssistantResponse = await api.chatWithSourcingAssistant({
+      let response: SourcingAssistantResponse = await api.chatWithSourcingAssistant({
         action,
         message: trimmed,
         state,
       });
+      if (response.submit && !response.request) {
+        response = await api.chatWithSourcingAssistant({
+          action: 'submit',
+          state: response.state,
+        });
+      }
       setState(response.state);
       setQuickReplies(response.quickReplies);
       setSummary(response.summary || null);
       setMessages(previous => [
         ...previous,
-        ...outgoing,
         ...response.messages.map(text => ({ id: messageId.current++, role: 'assistant' as const, text })),
       ]);
       setInput('');
@@ -97,12 +103,13 @@ export const SourcingAssistant: React.FC<SourcingAssistantProps> = ({ open, onCl
   };
 
   const restart = () => {
+    if (loading) return;
+    setState(localState(user));
     setMessages([{ id: messageId.current++, role: 'assistant', text: greeting(user) }]);
     setQuickReplies(['Bluetooth speaker', 'Office chair', 'Kids bicycle']);
     setSummary(null);
     setError('');
     setInput('');
-    void send('', 'reset');
   };
 
   const rows = summary ? [

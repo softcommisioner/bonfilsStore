@@ -10,7 +10,7 @@ import {
 import { api } from '../services/api';
 import { compressImageFile, resolveProductImage } from '../services/images';
 import type {
-  AdminActivityLog, AdminStats, Business, Category, ChinaRequest, Order, Product, User,
+  AdminActivityLog, AppSettings, AdminStats, Business, Category, ChinaRequest, Order, Product, User,
 } from '../types';
 
 interface AdminViewsProps {
@@ -43,6 +43,37 @@ const primaryButton = `${buttonClass} bg-[#FF6A00] hover:bg-[#FF8A00] text-white
 const ghostButton = `${buttonClass} border border-[#2E2E2E] text-[#BBBBBB] hover:border-[#FF6A00] hover:text-[#FF6A00]`;
 const dangerButton = `${buttonClass} border border-red-500/40 text-red-400 hover:bg-red-500/10`;
 const OFFICIAL_BUSINESS_ID = 'BIZ-001';
+
+const EMPTY_STATS: AdminStats = {
+  totalUsers: 0,
+  totalCustomers: 0,
+  totalSellers: 0,
+  totalStaff: 0,
+  totalSuperAdmins: 0,
+  totalBusinesses: 0,
+  totalProducts: 0,
+  activeProducts: 0,
+  featuredProducts: 0,
+  outOfStockProducts: 0,
+  totalCategories: 0,
+  totalOrders: 0,
+  totalRevenue: 0,
+  pendingOrders: 0,
+  chinaRequestsCount: 0,
+  activeChinaRequests: 0,
+  activeShipments: 0,
+  paidRevenue: 0,
+  pendingPaymentOrders: 0,
+  lowStockProducts: 0,
+  latestOrders: [],
+  topProducts: [],
+  monthlyRevenue: [],
+  categoryBreakdown: [],
+};
+
+function settledValue<T>(result: PromiseSettledResult<T>, fallback: T): T {
+  return result.status === 'fulfilled' ? result.value : fallback;
+}
 
 function StatCard({ label, value, hint, tone = 'default' }: {
   label: string;
@@ -208,7 +239,7 @@ export const AdminViews: React.FC<AdminViewsProps> = ({ onNavigate }) => {
   ));
   const [booting, setBooting] = useState(true);
   const [tab, setTab] = useState<AdminTab>('overview');
-  const [stats, setStats] = useState<AdminStats | null>(null);
+  const [stats, setStats] = useState<AdminStats>(EMPTY_STATS);
   const [products, setProducts] = useState<Product[]>([]);
   const [productTotal, setProductTotal] = useState(0);
   const [categories, setCategories] = useState<Array<Category & { count: number }>>([]);
@@ -273,19 +304,37 @@ export const AdminViews: React.FC<AdminViewsProps> = ({ onNavigate }) => {
     setBusy(true);
     setError('');
     try {
-      const [statsData, productData, categoryData, businessData, userData, orderData, chinaData, logData, emailData, settingsData] =
-        await Promise.all([
-          api.getAdminStats(),
-          api.getAdminProducts({ pageSize: '100', search: productSearch }),
-          api.getAdminCategories(),
-          api.getAdminStores(),
-          api.getAdminUsers(),
-          api.getAdminOrders(),
-          api.getAdminChinaRequests(),
-          api.getAdminActivityLogs(80),
-          api.getAdminEmails(40),
-          api.getAdminSettings(),
-        ]);
+      const labels = [
+        'statistics', 'products', 'categories', 'stores', 'users',
+        'orders', 'China requests', 'activity log', 'email log', 'settings',
+      ];
+      const results = await Promise.allSettled([
+        api.getAdminStats(),
+        api.getAdminProducts({ pageSize: '100', search: productSearch }),
+        api.getAdminCategories(),
+        api.getAdminStores(),
+        api.getAdminUsers(),
+        api.getAdminOrders(),
+        api.getAdminChinaRequests(),
+        api.getAdminActivityLogs(80),
+        api.getAdminEmails(40),
+        api.getAdminSettings(),
+      ] as const);
+      const failed = labels.filter((_, index) => results[index].status === 'rejected');
+      const statsData = settledValue(results[0], EMPTY_STATS);
+      const productData = settledValue(results[1], {
+        products: [] as Product[], items: [] as Product[], total: 0, page: 1, pageSize: 100, pageCount: 1, hasMore: false,
+      });
+      const categoryData = settledValue(results[2], [] as Array<Category & { count: number }>);
+      const businessData = settledValue(results[3], [] as Business[]);
+      const userData = settledValue(results[4], [] as User[]);
+      const orderData = settledValue(results[5], [] as Order[]);
+      const chinaData = settledValue(results[6], [] as ChinaRequest[]);
+      const logData = settledValue(results[7], [] as AdminActivityLog[]);
+      const emailData = settledValue(results[8], { emails: [], deliveryConfigured: false });
+      const settingsData = settledValue(results[9], {
+        settings: { usdToRwfRate: DEFAULT_USD_TO_RWF_RATE, updatedAt: '' } as AppSettings,
+      });
       setStats(statsData);
       setProducts(productData.products || []);
       setProductTotal(productData.total || 0);
@@ -298,9 +347,10 @@ export const AdminViews: React.FC<AdminViewsProps> = ({ onNavigate }) => {
       setEmailLog(emailData);
       setSettingsDraft({ usdToRwfRate: String(settingsData.settings.usdToRwfRate) });
       setSettingsUpdatedAt(settingsData.settings.updatedAt);
+      if (failed.length) {
+        setError(`Showing available data; could not load: ${failed.join(', ')}.`);
+      }
     } catch (err: any) {
-      // Background data loading must never sign the admin out. A 401 only
-      // offers an explicit re-authentication action; cached access stays put.
       reportError(err, 'Failed to load the console data.');
     } finally {
       setBusy(false);
@@ -384,7 +434,7 @@ export const AdminViews: React.FC<AdminViewsProps> = ({ onNavigate }) => {
       await api.adminLogout();
     } finally {
       setAdmin(null);
-      setStats(null);
+      setStats(EMPTY_STATS);
       setNeedsReauth(false);
     }
   };

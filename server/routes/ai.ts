@@ -29,27 +29,17 @@ function getGeminiClient(): GoogleGenAI | null {
   return geminiClient;
 }
 
-async function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    return await Promise.race([
-      promise,
-      new Promise<T>((_, reject) => {
-        timer = setTimeout(() => reject(new Error('AI polish timed out')), ms);
-      }),
-    ]);
-  } finally {
-    if (timer) clearTimeout(timer);
-  }
-}
-
 function stripFences(value: string): string {
   return value.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
 }
 
+function isEnglish(value: string): boolean {
+  return !/[\u0400-\u04FF\u0600-\u06FF\u0900-\u097F\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF\u0E00-\u0E7F]/.test(value);
+}
+
 async function polishMessages(messages: string[], state: SourcingAssistantState): Promise<string[]> {
   const client = getGeminiClient();
-  if (!client || messages.length === 0) return messages;
+  if (!client || !config.geminiPolishEnabled || messages.length === 0) return messages;
   const prompt = [
     'Polish these short English chat replies for a friendly product sourcing assistant.',
     'Return ONLY a JSON array of strings with the same length as INPUT.',
@@ -59,16 +49,20 @@ async function polishMessages(messages: string[], state: SourcingAssistantState)
     `INPUT: ${JSON.stringify(messages)}`,
   ].join('\n');
   try {
-    const response = await withTimeout(client.models.generateContent({
+    const response = await client.models.generateContent({
       model: config.geminiModel,
       contents: prompt,
-      config: { temperature: 0.2, maxOutputTokens: 400 },
-    }), 3500);
+      config: {
+        temperature: 0.2,
+        maxOutputTokens: 150,
+        abortSignal: AbortSignal.timeout(3000),
+      },
+    });
     const parsed = JSON.parse(stripFences(String(response.text || '').trim()));
     if (
       Array.isArray(parsed)
       && parsed.length === messages.length
-      && parsed.every(item => typeof item === 'string' && item.trim())
+      && parsed.every(item => typeof item === 'string' && item.trim() && isEnglish(String(item)))
     ) {
       return parsed.map(item => String(item).trim());
     }
@@ -307,6 +301,39 @@ function applyCorrection(state: SourcingAssistantState, input: string): boolean 
   return changed;
 }
 
+function capturePotentialFields(state: SourcingAssistantState, input: string): void {
+  const email = extractEmail(input);
+  if (email && !state.customerEmail) state.customerEmail = email;
+  if (!state.customerName && /\b(?:my name is|my name's|name is|name:|i am|i'm)\b/i.test(input)) {
+    const name = extractName(input, email);
+    if (name.length > 1) state.customerName = name;
+  }
+  if (!state.quantity && /\b(?:quantity|qty|\d+\s*(?:pcs|pc|pieces|piece|units?|sets?|boxes|box))\b/i.test(input)) {
+    const quantity = extractQuantity(input);
+    if (quantity) state.quantity = quantity;
+  }
+  if (!state.referenceUrl) {
+    const url = extractUrl(input);
+    if (url) state.referenceUrl = url;
+  }
+  if (!state.budget && /(?:\b(?:budget|under|below|around|about|max|maximum|usd)\b|\$|€|£)/i.test(input)) {
+    const budget = extractBudget(input);
+    if (budget) state.budget = budget;
+  }
+  if (!state.shippingMethod) {
+    const shipping = extractShipping(input);
+    if (shipping) state.shippingMethod = shipping;
+  }
+  if (!state.customerPhone && /\b(?:phone|whatsapp|mobile|\+\d)/i.test(input)) {
+    const phone = extractPhone(input);
+    if (phone) state.customerPhone = phone;
+  }
+  if (!state.deliveryLocation && /\b(?:deliver|delivery|ship to|location|address|kigali|rwanda)\b/i.test(input)) {
+    const delivery = extractDelivery(input, state.customerPhone || '');
+    if (delivery && !extractEmail(delivery) && !extractPhone(delivery)) state.deliveryLocation = delivery;
+  }
+}
+
 interface TurnResult {
   state: SourcingAssistantState;
   messages: string[];
@@ -352,6 +379,8 @@ function handleTurn(current: SourcingAssistantState, message: string, user?: Use
       submit: false,
     };
   }
+
+  capturePotentialFields(state, message);
 
   switch (state.step) {
     case 'product': {
@@ -444,7 +473,7 @@ function handleTurn(current: SourcingAssistantState, message: string, user?: Use
       if (isConfirmation(message)) {
         return {
           state,
-          messages: ['Confirming your sourcing request now...'],
+          messages: ['Confirmed. Saving your sourcing request now...'],
           quickReplies: [],
           summary: summaryFromState(state),
           submit: true,
@@ -480,7 +509,21 @@ async function persistRequest(
   user?: UserRecord | null,
 ): Promise<ChinaRequest> {
   const summary = summaryFromState(state);
-  if (!summary) throw Object.assign(new Error('Please complete all sourcing details before submitting.'), { status: 400 });
+  const email = normalizeEmail(summary?.customerEmail);
+  if (
+    !summary
+    || !summary.productName.trim()
+    || !Number.isInteger(summary.quantity)
+    || summary.quantity < 1
+    || !summary.budget.trim()
+    || !summary.shippingMethod
+    || !summary.customerName.trim()
+    || !EMAIL_REGEX.test(email)
+    || !summary.customerPhone.trim()
+    || !summary.deliveryLocation.trim()
+  ) {
+    throw Object.assign(new Error('Please complete all sourcing details with a valid email before submitting.'), { status: 400 });
+  }
 
   const store = getStore();
   const sequence = await store.nextCounter('china-request', 100);
@@ -509,7 +552,7 @@ async function persistRequest(
     images: [],
     referenceUrl: summary.referenceUrl,
     customerName: summary.customerName,
-    customerEmail: summary.customerEmail,
+    customerEmail: email,
     customerPhone: summary.customerPhone,
     whatsapp: summary.customerPhone,
     country,
@@ -533,19 +576,19 @@ async function persistRequest(
   };
 
   const created = await store.createChinaRequest(request);
-  await logActivity({
+  void logActivity({
     actor: user ?? null,
     action: 'CHINA_REQUEST_CREATED',
     targetType: 'china_request',
     targetId: created.id,
     details: `AI assistant saved sourcing request ${created.requestNumber} for "${created.productName}".`,
-  });
-  await sendEmail({
+  }).catch(error => console.warn('[ai-assistant] activity log skipped:', (error as Error).message));
+  void sendEmail({
     to: created.customerEmail,
     subject: `BONFILS STORE - Sourcing request ${created.requestNumber} received`,
     purpose: 'china_request',
     html: chinaRequestEmailTemplate(created),
-  });
+  }).catch(error => console.warn('[ai-assistant] confirmation email scheduled:', (error as Error).message));
   return created;
 }
 
@@ -555,6 +598,7 @@ function buildResponse(
   quickReplies: string[],
   summary?: SourcingAssistantSummary,
   request?: ChinaRequest,
+  submit = false,
 ): SourcingAssistantResponse {
   return {
     success: true,
@@ -564,6 +608,7 @@ function buildResponse(
     quickReplies,
     ...(summary ? { summary } : {}),
     ...(request ? { request } : {}),
+    ...(submit ? { submit: true } : {}),
   };
 }
 
@@ -587,7 +632,7 @@ router.post('/sourcing-assistant', asyncHandler(async (req, res) => {
       submittedRequestId: request.id,
     };
     const messages = [
-      `Request ${request.requestNumber} is saved. We emailed the confirmation to ${request.customerEmail}. Our sourcing team will follow up within 24-48 hours.`,
+      `Request ${request.requestNumber} is saved (Request ID ${request.id}). A confirmation email will be sent to ${request.customerEmail}. Our sourcing team will follow up within 24-48 hours.`,
     ];
     return res.json(buildResponse(submitted, messages, [], undefined, request));
   }
@@ -596,7 +641,7 @@ router.post('/sourcing-assistant', asyncHandler(async (req, res) => {
   const turn = handleTurn(state, message, user);
   state = turn.state;
   const messages = state.step === 'submitted' ? turn.messages : await polishMessages(turn.messages, state);
-  return res.json(buildResponse(state, messages, turn.quickReplies, turn.summary));
+  return res.json(buildResponse(state, messages, turn.quickReplies, turn.summary, undefined, turn.submit));
 }));
 
 export default router;

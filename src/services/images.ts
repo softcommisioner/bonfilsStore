@@ -43,6 +43,9 @@ function normalizeImageUrl(raw: unknown): string | null {
 const MAX_IMAGE_DIMENSION = 1200;
 const IMAGE_QUALITY = 0.85;
 const MAX_COMPRESSED_BYTES = 2 * 1024 * 1024;
+const MAX_SOURCE_BYTES = 10 * 1024 * 1024;
+const preloadedImages = new Set<string>();
+const placeholderCache = new Map<string, string>();
 
 function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -51,6 +54,14 @@ function loadImage(src: string): Promise<HTMLImageElement> {
     image.onerror = () => reject(new Error('Could not read that image.'));
     image.src = src;
   });
+}
+
+export function preloadProductImage(url: string | null | undefined): void {
+  if (!url || preloadedImages.has(url)) return;
+  preloadedImages.add(url);
+  const image = new Image();
+  image.decoding = 'async';
+  image.src = url;
 }
 
 function blobToDataUrl(blob: Blob): Promise<string> {
@@ -80,6 +91,12 @@ async function renderCompressedBlob(image: HTMLImageElement, maxDimension: numbe
 
 export async function compressImageFile(file: File): Promise<string> {
   if (!file.type.startsWith('image/')) throw new Error('Please choose an image file.');
+  if (file.type === 'image/svg+xml' || file.type === 'image/gif') {
+    throw new Error('SVG and GIF images are not supported. Please use JPG, PNG, WebP or AVIF.');
+  }
+  if (file.size > MAX_SOURCE_BYTES) {
+    throw new Error('That image is too large. Please choose a file under 10MB.');
+  }
   const objectUrl = URL.createObjectURL(file);
   try {
     const image = await loadImage(objectUrl);
@@ -88,12 +105,11 @@ export async function compressImageFile(file: File): Promise<string> {
       { maxDimension: 1000, quality: 0.83 },
       { maxDimension: 800, quality: 0.8 },
     ];
-    let compressed: Blob | null = null;
     for (const attempt of attempts) {
-      compressed = await renderCompressedBlob(image, attempt.maxDimension, attempt.quality);
+      const compressed = await renderCompressedBlob(image, attempt.maxDimension, attempt.quality);
       if (compressed.size <= MAX_COMPRESSED_BYTES) return blobToDataUrl(compressed);
     }
-    return blobToDataUrl(compressed!);
+    throw new Error('This image could not be compressed below 2MB. Please try a smaller photo.');
   } finally {
     URL.revokeObjectURL(objectUrl);
   }
@@ -157,6 +173,7 @@ export function useProductImage(product: ProductImageSource | null | undefined) 
 
   useEffect(() => {
     setIndex(0);
+    preloadProductImage(candidates[0]);
   }, [key]);
 
   const src = candidates[Math.min(index, candidates.length - 1)];
@@ -175,6 +192,8 @@ export function useProductImage(product: ProductImageSource | null | undefined) 
  */
 export function neutralPlaceholder(label?: string): string {
   const text = (label || 'No image').slice(0, 22).replace(/[<>&"']/g, '');
+  const cached = placeholderCache.get(text);
+  if (cached) return cached;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600">
     <rect width="600" height="600" fill="#F5F5F4"/>
     <g fill="none" stroke="#D6D3D1" stroke-width="10" stroke-linejoin="round">
@@ -184,5 +203,7 @@ export function neutralPlaceholder(label?: string): string {
     <circle cx="330" cy="272" r="22" fill="#E7E5E4"/>
     <text x="300" y="452" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="30" font-weight="600" fill="#A8A29E">${text}</text>
   </svg>`;
-  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+  const dataUrl = `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+  placeholderCache.set(text, dataUrl);
+  return dataUrl;
 }

@@ -102,11 +102,12 @@ export const ShopsView: React.FC<ShopsViewProps> = ({ sellerId, onNavigate }) =>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
-            {shopProducts.map((p) => (
+            {shopProducts.map((p, index) => (
               <ProductCard
                 key={p.id}
                 product={p}
                 onNavigate={onNavigate}
+                priority={index < 4}
               />
             ))}
           </div>

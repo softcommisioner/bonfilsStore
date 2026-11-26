@@ -3,7 +3,7 @@ import {
   normalizeAppSettings, normalizeEstimatedDeliveryDays, normalizeFulfillmentStatus,
   normalizeUsdToRwfRate,
   type AppSettings, type Business, type Product, type Order, type OrderItem, type ChinaRequest, type ShippingOrder, type Category,
-  type AdminActivityLog, type EmailRecord, type NotificationItem
+  type AdminActivityLog, type EmailRecord, type NotificationItem, type AdminStats
 } from '../../src/types.js';
 import {
   InsufficientStockError,
@@ -99,6 +99,8 @@ function mapCategory(row: Row): Category {
     productCount: row.product_count === undefined ? undefined : num(row.product_count),
   };
 }
+
+const PRODUCT_LIST_COLUMNS = `id, business_id, seller_name, is_official, title, name, category, brand, price, original_price, stock, images[1:1] AS images, rating, reviews_count, sales_count, shipping_origin, shipping_time_days, fulfillment_status, estimated_delivery_days, specifications, is_featured, is_active, created_at, updated_at`;
 
 function mapProduct(row: Row): Product {
   return {
@@ -239,6 +241,7 @@ export class PostgresStore implements Store {
       max: (isServerless || isPooler) ? 1 : 5,
       idleTimeoutMillis: (isServerless || isPooler) ? 5_000 : 30_000,
       connectionTimeoutMillis: 15_000,
+      options: '-c statement_timeout=5000',
       allowExitOnIdle: isServerless || isPooler,
       keepAlive: true,
       keepAliveInitialDelayMillis: 10_000,
@@ -560,6 +563,80 @@ export class PostgresStore implements Store {
     return rows[0] ? mapSettings(rows[0]) : normalizeAppSettings({});
   }
 
+  async getAdminStats(): Promise<AdminStats> {
+    const activeChinaStatuses = [
+      'REQUEST_RECEIVED', 'UNDER_REVIEW', 'CONTACTING_CUSTOMER', 'PRODUCT_SEARCHING', 'SUPPLIER_FOUND',
+      'PRICE_NEGOTIATION', 'CUSTOMER_CONFIRMATION', 'PAYMENT_PENDING', 'PURCHASED', 'SHIPPING', 'IN_TRANSIT', 'ARRIVED',
+    ];
+    const [userRows, entityRows, productRows, orderRows, monthlyRows, requestRows, shipmentRows, categoryRows, latestOrderRows, topProductRows] = await Promise.all([
+      this.query(`SELECT COUNT(*)::int AS total,
+        COUNT(*) FILTER (WHERE roles @> ARRAY['customer']::text[])::int AS customers,
+        COUNT(*) FILTER (WHERE roles @> ARRAY['seller']::text[])::int AS sellers,
+        COUNT(*) FILTER (WHERE roles @> ARRAY['staff']::text[])::int AS staff,
+        COUNT(*) FILTER (WHERE roles @> ARRAY['super_admin']::text[])::int AS super_admins FROM users`),
+      this.query(`SELECT
+        (SELECT COUNT(*)::int FROM businesses) AS businesses,
+        (SELECT COUNT(*)::int FROM categories) AS categories`),
+      this.query(`SELECT COUNT(*)::int AS total,
+        COUNT(*) FILTER (WHERE is_active)::int AS active,
+        COUNT(*) FILTER (WHERE is_featured)::int AS featured,
+        COUNT(*) FILTER (WHERE stock = 0)::int AS out_of_stock,
+        COUNT(*) FILTER (WHERE stock > 0 AND stock <= 5)::int AS low_stock FROM products`),
+      this.query(`SELECT COUNT(*)::int AS total,
+        COALESCE(SUM(total) FILTER (WHERE status <> 'cancelled'), 0)::float AS revenue,
+        COALESCE(SUM(total) FILTER (WHERE status <> 'cancelled' AND payment_status = 'paid'), 0)::float AS paid_revenue,
+        COUNT(*) FILTER (WHERE status IN ('pending', 'processing', 'partially_shipped'))::int AS pending,
+        COUNT(*) FILTER (WHERE payment_status = 'pending')::int AS pending_payment FROM orders`),
+      this.query(`SELECT TO_CHAR(created_at AT TIME ZONE 'UTC', 'YYYY-MM') AS month,
+        COALESCE(SUM(total), 0)::float AS revenue, COUNT(*)::int AS orders
+        FROM orders WHERE status <> 'cancelled' GROUP BY 1 ORDER BY 1 DESC LIMIT 12`),
+      this.query(`SELECT COUNT(*)::int AS total,
+        COUNT(*) FILTER (WHERE status = ANY($1::text[]))::int AS active FROM china_requests`, [activeChinaStatuses]),
+      this.query(`SELECT COUNT(*) FILTER (WHERE status <> 'delivered')::int AS active FROM shipping_orders`),
+      this.query(`SELECT category, COUNT(*)::int AS count FROM products GROUP BY category ORDER BY count DESC, category ASC`),
+      this.query('SELECT * FROM orders ORDER BY created_at DESC LIMIT 8'),
+      this.query('SELECT * FROM products ORDER BY COALESCE(sales_count, 0) DESC, created_at DESC LIMIT 8'),
+    ]);
+
+    const users = userRows[0] || {};
+    const entities = entityRows[0] || {};
+    const products = productRows[0] || {};
+    const orders = orderRows[0] || {};
+    const requests = requestRows[0] || {};
+    const shipments = shipmentRows[0] || {};
+
+    return {
+      totalUsers: num(users.total),
+      totalCustomers: num(users.customers),
+      totalSellers: num(users.sellers),
+      totalStaff: num(users.staff),
+      totalSuperAdmins: num(users.super_admins),
+      totalBusinesses: num(entities.businesses),
+      totalProducts: num(products.total),
+      activeProducts: num(products.active),
+      featuredProducts: num(products.featured),
+      outOfStockProducts: num(products.out_of_stock),
+      totalCategories: num(entities.categories),
+      totalOrders: num(orders.total),
+      totalRevenue: Number(num(orders.revenue).toFixed(2)),
+      pendingOrders: num(orders.pending),
+      chinaRequestsCount: num(requests.total),
+      activeChinaRequests: num(requests.active),
+      activeShipments: num(shipments.active),
+      paidRevenue: Number(num(orders.paid_revenue).toFixed(2)),
+      pendingPaymentOrders: num(orders.pending_payment),
+      lowStockProducts: num(products.low_stock),
+      latestOrders: latestOrderRows.map(mapOrder),
+      topProducts: topProductRows.map(mapProduct),
+      monthlyRevenue: [...monthlyRows].reverse().map(row => ({
+        month: row.month,
+        revenue: Number(num(row.revenue).toFixed(2)),
+        orders: num(row.orders),
+      })),
+      categoryBreakdown: categoryRows.map(row => ({ name: row.category, count: num(row.count) })),
+    };
+  }
+
   async updateSettings(patch: Partial<AppSettings>): Promise<AppSettings> {
     const current = await this.getSettings();
     const next = normalizeAppSettings({ ...current, ...patch, updatedAt: new Date().toISOString() });
@@ -631,6 +708,13 @@ export class PostgresStore implements Store {
     return counts;
   }
 
+  async countProductsByBusiness(): Promise<Record<string, number>> {
+    const rows = await this.query('SELECT business_id, COUNT(*)::int AS count FROM products WHERE business_id IS NOT NULL GROUP BY business_id');
+    const counts: Record<string, number> = {};
+    for (const row of rows) counts[row.business_id] = num(row.count);
+    return counts;
+  }
+
   async listProducts(query: ProductQuery): Promise<ProductPage> {
     const where: string[] = [];
     const values: any[] = [];
@@ -683,18 +767,32 @@ export class PostgresStore implements Store {
     }[query.sort || ''] || 'created_at DESC';
 
     const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
-    const totalRows = await this.query<{ count: number }>(`SELECT COUNT(*)::int AS count FROM products ${whereSql}`, values);
-    const total = totalRows[0] ? totalRows[0].count : 0;
-
     const pageSize = Math.min(Math.max(query.pageSize || 24, 1), 100);
-    const pageCount = Math.max(1, Math.ceil(total / pageSize));
-    const page = Math.min(Math.max(query.page || 1, 1), pageCount);
-    const offset = (page - 1) * pageSize;
+    const requestedPage = Math.max(1, query.page || 1);
+    const columns = query.includeInactive ? '*' : PRODUCT_LIST_COLUMNS;
 
-    const rows = await this.query(
-      `SELECT * FROM products ${whereSql} ORDER BY ${orderBy} LIMIT $${values.length + 1} OFFSET $${values.length + 2}`,
-      [...values, pageSize, offset],
+    let rows = await this.query(
+      `SELECT ${columns}, COUNT(*) OVER()::int AS total_count FROM products ${whereSql} ORDER BY ${orderBy} LIMIT $${values.length + 1} OFFSET $${values.length + 2}`,
+      [...values, pageSize, (requestedPage - 1) * pageSize],
     );
+    let total = rows[0] ? num(rows[0].total_count) : 0;
+
+    if (rows.length === 0 && total === 0) {
+      const countRows = await this.query(`SELECT COUNT(*)::int AS count FROM products ${whereSql}`, values);
+      total = countRows[0] ? num(countRows[0].count) : 0;
+      const pageCount = Math.max(1, Math.ceil(total / pageSize));
+      const page = Math.min(requestedPage, pageCount);
+      if (page !== requestedPage) {
+        rows = await this.query(
+          `SELECT ${columns} FROM products ${whereSql} ORDER BY ${orderBy} LIMIT $${values.length + 1} OFFSET $${values.length + 2}`,
+          [...values, pageSize, (page - 1) * pageSize],
+        );
+      }
+    }
+
+    const pageCount = Math.max(1, Math.ceil(total / pageSize));
+    const page = Math.min(requestedPage, pageCount);
+    const offset = (page - 1) * pageSize;
 
     return {
       products: rows.map(mapProduct),
@@ -702,7 +800,7 @@ export class PostgresStore implements Store {
       page,
       pageSize,
       pageCount,
-      hasMore: offset + pageSize < total,
+      hasMore: offset + rows.length < total,
     };
   }
 

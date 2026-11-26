@@ -465,6 +465,7 @@ BEGIN
 END $backfill$;
 
 CREATE UNIQUE INDEX IF NOT EXISTS users_email_lower_key ON users (LOWER(email));
+CREATE INDEX IF NOT EXISTS users_roles_gin_idx ON users USING GIN (roles);
 CREATE INDEX IF NOT EXISTS sessions_user_id_idx ON sessions (user_id);
 CREATE INDEX IF NOT EXISTS otps_lookup_idx ON otps (email, purpose, created_at DESC);
 CREATE UNIQUE INDEX IF NOT EXISTS categories_name_lower_key ON categories (LOWER(name));
@@ -477,9 +478,14 @@ CREATE INDEX IF NOT EXISTS products_created_idx ON products (created_at DESC);
 CREATE INDEX IF NOT EXISTS products_sales_idx ON products (sales_count DESC);
 CREATE INDEX IF NOT EXISTS products_price_idx ON products (price);
 CREATE INDEX IF NOT EXISTS products_featured_idx ON products (is_featured) WHERE is_featured = TRUE;
+CREATE INDEX IF NOT EXISTS products_active_created_idx ON products (is_active, created_at DESC);
+CREATE INDEX IF NOT EXISTS products_active_category_created_idx ON products (is_active, LOWER(category), created_at DESC);
+CREATE INDEX IF NOT EXISTS products_active_featured_sales_idx ON products (is_active, sales_count DESC) WHERE is_featured = TRUE;
+CREATE INDEX IF NOT EXISTS products_active_stock_idx ON products (is_active, stock);
 CREATE INDEX IF NOT EXISTS orders_customer_idx ON orders (customer_id);
 CREATE INDEX IF NOT EXISTS orders_created_idx ON orders (created_at DESC);
 CREATE INDEX IF NOT EXISTS orders_status_idx ON orders (status);
+CREATE INDEX IF NOT EXISTS orders_payment_status_idx ON orders (payment_status);
 CREATE UNIQUE INDEX IF NOT EXISTS china_requests_number_key ON china_requests (request_number);
 CREATE INDEX IF NOT EXISTS china_requests_user_idx ON china_requests (user_id);
 CREATE INDEX IF NOT EXISTS china_requests_email_idx ON china_requests (LOWER(customer_email));

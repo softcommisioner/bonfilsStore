@@ -303,7 +303,6 @@ export const ChinaSourcingView: React.FC<ChinaSourcingViewProps> = ({ onNavigate
         onClose={() => setAssistantOpen(false)}
         user={user}
         onRequestSubmitted={request => {
-          setAssistantOpen(false);
           setSubmittedRequest(request);
         }}
       />

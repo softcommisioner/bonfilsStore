@@ -113,8 +113,17 @@ router.put('/settings', requireAdmin, asyncHandler(async (req, res) => {
 }));
 
 // -------------------------------------------------------------------- stats
-router.get('/stats', requireAdmin, asyncHandler(async (_req, res) => {
-  const store = getStore();
+function withStatsTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('Stats query timed out.')), ms);
+    promise.then(
+      value => { clearTimeout(timer); resolve(value); },
+      error => { clearTimeout(timer); reject(error); },
+    );
+  });
+}
+
+async function buildStatsFromLists(store: Store): Promise<AdminStats> {
   const [users, businesses, categories, products, orders, chinaRequests, shipments] = await Promise.all([
     store.listUsers(),
     store.listBusinesses(),
@@ -130,7 +139,6 @@ router.get('/stats', requireAdmin, asyncHandler(async (_req, res) => {
   const paidRevenue = validOrders
     .filter(order => order.paymentStatus === 'paid')
     .reduce((sum, order) => sum + order.total, 0);
-
   const monthlyMap = new Map<string, { revenue: number; orders: number }>();
   for (const order of validOrders) {
     const key = new Date(order.createdAt).toISOString().slice(0, 7);
@@ -139,18 +147,15 @@ router.get('/stats', requireAdmin, asyncHandler(async (_req, res) => {
     entry.orders += 1;
     monthlyMap.set(key, entry);
   }
-
   const categoryMap = new Map<string, number>();
   for (const product of products) {
     categoryMap.set(product.category, (categoryMap.get(product.category) || 0) + 1);
   }
-
   const activeChinaStatuses = new Set([
     'REQUEST_RECEIVED', 'UNDER_REVIEW', 'CONTACTING_CUSTOMER', 'PRODUCT_SEARCHING', 'SUPPLIER_FOUND',
     'PRICE_NEGOTIATION', 'CUSTOMER_CONFIRMATION', 'PAYMENT_PENDING', 'PURCHASED', 'SHIPPING', 'IN_TRANSIT', 'ARRIVED',
   ]);
-
-  const stats: AdminStats = {
+  return {
     totalUsers: users.length,
     totalCustomers: users.filter(user => user.roles.includes('customer')).length,
     totalSellers: users.filter(user => user.roles.includes('seller')).length,
@@ -181,7 +186,18 @@ router.get('/stats', requireAdmin, asyncHandler(async (_req, res) => {
       .map(([name, count]) => ({ name, count }))
       .sort((a, b) => b.count - a.count),
   };
+}
 
+router.get('/stats', requireAdmin, asyncHandler(async (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const store = getStore();
+  let stats: AdminStats;
+  try {
+    stats = await withStatsTimeout(store.getAdminStats(), 3000);
+  } catch (error) {
+    console.error('[admin] fast stats failed, using list fallback', error);
+    stats = await withStatsTimeout(buildStatsFromLists(store), 5000);
+  }
   res.json({ stats });
 }));
 

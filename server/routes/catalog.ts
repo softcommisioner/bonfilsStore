@@ -1,16 +1,21 @@
-import { Router } from 'express';
+import { Router, type Response } from 'express';
 import type { ProductFulfillmentStatus } from '../../src/types.js';
 import { config } from '../config.js';
 import { getStore } from '../db/index.js';
 import type { Store } from '../db/index.js';
 import { isEmailDeliveryConfigured } from '../services/email.js';
 import { readDataUrl, uploadImage, UploadError } from '../services/upload.js';
+import { OFFICIAL_STORE_ID } from '../seed/catalog.js';
 import { ensureOfficialStore } from '../seed/seed.js';
 import { asyncHandler, toNumber } from './helpers.js';
 
 const router = Router();
 
 const SORTS = new Set(['price_asc', 'price_desc', 'popular', 'rating', 'newest']);
+
+function setPublicCache(res: Response, maxAge = 30): void {
+  res.setHeader('Cache-Control', `public, s-maxage=${maxAge}, stale-while-revalidate=300`);
+}
 
 function parseProductQuery(query: Record<string, unknown>) {
   const fulfillment = String(query.fulfillment || '');
@@ -32,38 +37,43 @@ function parseProductQuery(query: Record<string, unknown>) {
 }
 
 async function loadPublicStores(store: Store) {
-  const official = await ensureOfficialStore(store);
-  const [businesses, products] = await Promise.all([
+  const [existingOfficial, businesses, counts] = await Promise.all([
+    store.findBusiness(OFFICIAL_STORE_ID),
     store.listBusinesses(),
-    store.listAllProducts(),
+    store.countProductsByBusiness(),
   ]);
+  const official = existingOfficial || await ensureOfficialStore(store);
   const stores = businesses.map(business => ({
     ...business,
-    totalProducts: products.filter(product => product.businessId === business.id).length,
+    totalProducts: counts[business.id] || 0,
   }));
   if (!stores.some(business => business.id === official.id)) {
-    stores.unshift({ ...official, totalProducts: 0 });
+    stores.unshift({ ...official, totalProducts: counts[official.id] || 0 });
   }
   return stores;
 }
 
 router.get('/settings', asyncHandler(async (_req, res) => {
+  setPublicCache(res, 60);
   const settings = await getStore().getSettings();
   res.json({ settings });
 }));
 
 router.get('/products', asyncHandler(async (req, res) => {
+  setPublicCache(res);
   const store = getStore();
   const result = await store.listProducts(parseProductQuery(req.query as Record<string, unknown>));
   res.json(result);
 }));
 
 router.get('/products/featured', asyncHandler(async (_req, res) => {
+  setPublicCache(res);
   const result = await getStore().listProducts({ featuredOnly: true, pageSize: 12, sort: 'popular' });
   res.json({ products: result.products, total: result.total });
 }));
 
 router.get('/products/:id', asyncHandler(async (req, res) => {
+  setPublicCache(res, 60);
   const store = getStore();
   const product = await store.findProduct(req.params.id);
   if (!product) {
@@ -72,8 +82,10 @@ router.get('/products/:id', asyncHandler(async (req, res) => {
   if (!product.isActive && !req.user?.roles.includes('super_admin')) {
     return res.status(404).json({ error: 'Product not found.' });
   }
-  const business = product.businessId ? await store.findBusiness(product.businessId) : undefined;
-  const related = await store.listProducts({ category: product.category, pageSize: 8 });
+  const [business, related] = await Promise.all([
+    product.businessId ? store.findBusiness(product.businessId) : Promise.resolve(undefined),
+    store.listProducts({ category: product.category, pageSize: 7 }),
+  ]);
   res.json({
     product,
     business: business || undefined,
@@ -82,18 +94,18 @@ router.get('/products/:id', asyncHandler(async (req, res) => {
 }));
 
 router.get('/categories', asyncHandler(async (_req, res) => {
-  const store = getStore();
-  const categories = await store.listCategories(false);
-  const counts = await store.countProductsByCategory();
+  setPublicCache(res, 60);
+  const categories = await getStore().listCategories(false);
   res.json({
     categories: categories.map(category => ({
       ...category,
-      count: counts[category.name] || 0,
+      count: category.productCount || 0,
     })),
   });
 }));
 
 router.get('/categories/:slug', asyncHandler(async (req, res) => {
+  setPublicCache(res);
   const store = getStore();
   const slug = String(req.params.slug).toLowerCase();
   const categories = await store.listCategories(false);
@@ -106,21 +118,22 @@ router.get('/categories/:slug', asyncHandler(async (req, res) => {
 }));
 
 router.get('/stores', asyncHandler(async (_req, res) => {
+  setPublicCache(res, 60);
   const stores = await loadPublicStores(getStore());
   res.json({ stores, businesses: stores, sellers: stores });
 }));
 
 router.get('/sellers', asyncHandler(async (_req, res) => {
+  setPublicCache(res, 60);
   const stores = await loadPublicStores(getStore());
-  const counts = await getStore().countProductsByCategory();
   res.json({
     businesses: stores,
     sellers: stores,
-    categoryCount: Object.keys(counts).length,
   });
 }));
 
 router.get('/sellers/:id', asyncHandler(async (req, res) => {
+  setPublicCache(res, 60);
   const store = getStore();
   const business = await store.findBusiness(req.params.id);
   if (!business) {
@@ -131,6 +144,7 @@ router.get('/sellers/:id', asyncHandler(async (req, res) => {
 }));
 
 router.get('/brands', asyncHandler(async (_req, res) => {
+  setPublicCache(res, 120);
   const products = await getStore().listAllProducts();
   const brands = Array.from(new Set(products.map(product => product.brand).filter(Boolean))).sort();
   res.json({ brands });

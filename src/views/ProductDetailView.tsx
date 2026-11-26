@@ -5,7 +5,12 @@ import {
 } from 'lucide-react';
 import { api } from '../services/api';
 import { useCart } from '../context/CartContext';
-import { nextProductImage, productImageCandidates } from '../services/images';
+import {
+  neutralPlaceholder,
+  nextProductImage,
+  preloadProductImage,
+  productImageCandidates,
+} from '../services/images';
 import { fulfillmentStatusLabel, type Product, type Business } from '../types';
 
 interface ProductDetailViewProps {
@@ -82,6 +87,10 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({ productId,
   const candidates = productImageCandidates(product);
   const activeImage = candidates[Math.min(imageIndex, candidates.length - 1)];
 
+  useEffect(() => {
+    preloadProductImage(activeImage);
+  }, [activeImage]);
+
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
       {/* Breadcrumb Navigation */}
@@ -104,12 +113,18 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({ productId,
         
         {/* Gallery Column (Left) */}
         <div className="lg:col-span-6 space-y-4">
-          <div className="aspect-square w-full bg-[#FAFAF9] rounded-2xl border border-[#E5E5E5] overflow-hidden relative">
+          <div
+            className="aspect-square w-full bg-[#FAFAF9] rounded-2xl border border-[#E5E5E5] overflow-hidden relative"
+            style={{ backgroundImage: `url("${neutralPlaceholder(product.title)}")`, backgroundSize: 'cover' }}
+          >
             <img
               src={activeImage}
               alt={product.title}
+              width={1200}
+              height={1200}
               loading="eager"
               decoding="async"
+              fetchPriority="high"
               referrerPolicy="no-referrer"
               className={`w-full h-full object-contain p-4 ${inStock ? '' : 'opacity-45 grayscale'}`}
               onError={() => {
@@ -143,7 +158,15 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({ productId,
                     i === imageIndex ? 'border-[#FF6A00]' : 'border-[#E5E5E5]'
                   }`}
                 >
-                  <img src={img} alt={`${product.title} view ${i + 1}`} loading="lazy" className="w-full h-full object-cover" />
+                  <img
+                    src={img}
+                    alt={`${product.title} view ${i + 1}`}
+                    width={160}
+                    height={160}
+                    loading="lazy"
+                    decoding="async"
+                    className="w-full h-full object-cover"
+                  />
                 </button>
               ))}
             </div>

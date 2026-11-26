@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { PlaneTakeoff, Ship, ShieldCheck, ArrowRight, Search, Sparkles } from 'lucide-react';
+import { neutralPlaceholder, preloadProductImage, resolveProductImage } from '../services/images';
 
 interface HeroBannerProps {
   onNavigate: (route: string) => void;
@@ -8,6 +9,14 @@ interface HeroBannerProps {
 }
 
 export const HeroBanner: React.FC<HeroBannerProps> = ({ onNavigate, categories, onSelectCategory }) => {
+  const heroImage = resolveProductImage({
+    images: ['/src/assets/images/hero_logistics_marketplace_1790334780179.jpg'],
+  });
+
+  useEffect(() => {
+    preloadProductImage(heroImage);
+  }, [heroImage]);
+
   return (
     <div className="bg-gradient-to-b from-[#FFF8F2] to-white border-b border-[#E5E5E5] pt-6 pb-8">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -48,10 +57,18 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({ onNavigate, categories, 
           </div>
 
           {/* Center Main Showcase with China Sourcing Hero */}
-          <div className="lg:col-span-6 relative rounded-2xl overflow-hidden min-h-[320px] flex flex-col justify-between p-6 sm:p-8 bg-[#1F1F1F] text-white shadow-md">
+          <div
+            className="lg:col-span-6 relative rounded-2xl overflow-hidden min-h-[320px] flex flex-col justify-between p-6 sm:p-8 bg-[#1F1F1F] text-white shadow-md"
+            style={{ backgroundImage: `url("${neutralPlaceholder('Global Logistics')}")`, backgroundSize: 'cover' }}
+          >
             <img
-              src="/src/assets/images/hero_logistics_marketplace_1790334780179.jpg"
+              src={heroImage}
               alt="International Freight Logistics"
+              width={1200}
+              height={600}
+              loading="eager"
+              decoding="async"
+              fetchPriority="high"
               referrerPolicy="no-referrer"
               className="absolute inset-0 w-full h-full object-cover opacity-35"
             />
