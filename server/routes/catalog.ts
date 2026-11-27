@@ -1,11 +1,11 @@
-import { Router, type Response } from 'express';
-import type { ProductFulfillmentStatus } from '../../src/types.js';
+import { Router, type Request, type Response } from 'express';
+import type { Business, Product, ProductFulfillmentStatus } from '../../src/types.js';
 import { config } from '../config.js';
 import { getStore } from '../db/index.js';
 import type { Store } from '../db/index.js';
 import { isEmailDeliveryConfigured } from '../services/email.js';
 import { readDataUrl, uploadImage, UploadError } from '../services/upload.js';
-import { OFFICIAL_STORE_ID } from '../seed/catalog.js';
+import { OFFICIAL_STORE_ID, seedBusinesses } from '../seed/catalog.js';
 import { ensureOfficialStore } from '../seed/seed.js';
 import { asyncHandler, toNumber } from './helpers.js';
 
@@ -14,7 +14,130 @@ const router = Router();
 const SORTS = new Set(['price_asc', 'price_desc', 'popular', 'rating', 'newest']);
 
 function setPublicCache(res: Response, maxAge = 30): void {
-  res.setHeader('Cache-Control', `public, s-maxage=${maxAge}, stale-while-revalidate=300`);
+  res.setHeader('Cache-Control', `public, max-age=${maxAge}, s-maxage=${maxAge}, stale-while-revalidate=300`);
+  res.setHeader('Vary', 'Accept-Encoding');
+}
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
+}
+
+function text(value: unknown, fallback = ''): string {
+  if (typeof value === 'string') return value.trim() || fallback;
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return fallback;
+}
+
+function specifications(value: unknown): Record<string, string> {
+  const result: Record<string, string> = {};
+  const add = (key: unknown, val: unknown) => {
+    const safeKey = text(key);
+    if (!safeKey) return;
+    const safeValue = val !== null && typeof val === 'object' ? JSON.stringify(val) : text(val);
+    if (safeValue) result[safeKey] = safeValue;
+  };
+
+  const visit = (input: unknown, depth = 0) => {
+    if (!input || depth > 3) return;
+    if (typeof input === 'string') {
+      const trimmed = input.trim();
+      if (!trimmed) return;
+      try {
+        visit(JSON.parse(trimmed), depth + 1);
+        return;
+      } catch {
+        for (const line of trimmed.split(/\n|;/)) {
+          const separator = line.indexOf(':');
+          if (separator > 0) add(line.slice(0, separator), line.slice(separator + 1));
+        }
+        return;
+      }
+    }
+    if (Array.isArray(input)) {
+      for (const entry of input) {
+        if (Array.isArray(entry) && entry.length >= 2) {
+          add(entry[0], entry[1]);
+          continue;
+        }
+        const record = asRecord(entry);
+        if (record) {
+          const key = record.key ?? record.name ?? record.label ?? record.field;
+          const val = record.value ?? record.val ?? record.text;
+          if (key !== undefined && val !== undefined) add(key, val);
+          continue;
+        }
+        if (typeof entry === 'string') {
+          const separator = entry.indexOf(':');
+          if (separator > 0) add(entry.slice(0, separator), entry.slice(separator + 1));
+        }
+      }
+      return;
+    }
+    const record = asRecord(input);
+    if (record) {
+      for (const [key, val] of Object.entries(record)) add(key, val);
+    }
+  };
+
+  visit(value);
+  return result;
+}
+
+function productImages(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.map(entry => text(entry)).filter(Boolean)
+    : (typeof value === 'string' ? value.split(',').map(entry => text(entry)).filter(Boolean) : []);
+}
+
+function fullProduct(product: Product): Product {
+  const title = text(product.title, 'Untitled product');
+  const shippingOrigin = text(product.shippingOrigin, 'Kigali, Rwanda');
+  const shippingTimeDays = text(product.shippingTimeDays, '1 - 2 Days');
+  const estimatedDeliveryDays = Number(product.estimatedDeliveryDays);
+
+  return {
+    ...product,
+    title,
+    description: text(product.description, 'No description available yet.'),
+    images: productImages(product.images),
+    specifications: specifications(product.specifications),
+    stock: Math.max(0, Math.floor(Number(product.stock) || 0)),
+    price: Math.max(0, Number(product.price) || 0),
+    rating: Math.max(0, Math.min(5, Number(product.rating) || 0)),
+    reviewsCount: Math.max(0, Math.floor(Number(product.reviewsCount) || 0)),
+    salesCount: Math.max(0, Math.floor(Number(product.salesCount) || 0)),
+    sellerName: text(product.sellerName, 'Bonfils Store Official'),
+    businessId: text(product.businessId, OFFICIAL_STORE_ID),
+    shippingOrigin,
+    shippingTimeDays,
+    estimatedDeliveryDays: Number.isFinite(estimatedDeliveryDays) && estimatedDeliveryDays > 0
+      ? Math.floor(estimatedDeliveryDays)
+      : null,
+  };
+}
+
+function officialStore(): Business {
+  const seeded = seedBusinesses.find(business => business.id === OFFICIAL_STORE_ID);
+  if (seeded) return seeded;
+  return {
+    id: OFFICIAL_STORE_ID,
+    ownerId: '',
+    name: 'Bonfils Store Official',
+    type: 'official',
+    description: 'Direct procurement and guaranteed original products from Bonfils International Logistics & China Sourcing Hub.',
+    phone: '+250788100200',
+    email: 'official@bonfilsstore.com',
+    country: 'Rwanda',
+    city: 'Kigali',
+    rating: 4.9,
+    reviewsCount: 342,
+    totalProducts: 0,
+    totalSales: 1250,
+    isVerified: true,
+    status: 'active',
+    shippingTerms: 'Same day dispatch for Kigali; 24-48 hours nationwide. 100% Genuine Guaranteed.',
+    createdAt: new Date(0).toISOString(),
+  };
 }
 
 function parseProductQuery(query: Record<string, unknown>) {
@@ -72,23 +195,46 @@ router.get('/products/featured', asyncHandler(async (_req, res) => {
   res.json({ products: result.products, total: result.total });
 }));
 
-router.get('/products/:id', asyncHandler(async (req, res) => {
-  setPublicCache(res, 60);
+router.get('/products/:id', asyncHandler(async (req: Request, res: Response) => {
   const store = getStore();
-  const product = await store.findProduct(req.params.id);
-  if (!product) {
+  const productRecord = await store.findProduct(req.params.id);
+  if (!productRecord) {
+    setPublicCache(res, 30);
     return res.status(404).json({ error: 'Product not found.' });
   }
-  if (!product.isActive && !req.user?.roles.includes('super_admin')) {
+  if (!productRecord.isActive && !req.user?.roles.includes('super_admin')) {
+    setPublicCache(res, 30);
     return res.status(404).json({ error: 'Product not found.' });
   }
+
+  const product = fullProduct(productRecord);
+  const version = `${product.updatedAt || product.createdAt || ''}-${product.stock}`;
+  const etag = `"pdp-${product.id}-${version}"`;
+  setPublicCache(res, 60);
+  res.setHeader('ETag', etag);
+  if (product.updatedAt || product.createdAt) {
+    const timestamp = Date.parse(product.updatedAt || product.createdAt);
+    if (Number.isFinite(timestamp)) res.setHeader('Last-Modified', new Date(timestamp).toUTCString());
+  }
+  if (req.headers['if-none-match'] === etag) {
+    return res.status(304).end();
+  }
+
   const [business, related] = await Promise.all([
     product.businessId ? store.findBusiness(product.businessId) : Promise.resolve(undefined),
     store.listProducts({ category: product.category, pageSize: 7 }),
   ]);
+  const storeDetails = business || officialStore();
+  const deliveryEstimate = product.estimatedDeliveryDays
+    ? `${product.estimatedDeliveryDays} days`
+    : product.shippingTimeDays;
+
   res.json({
     product,
-    business: business || undefined,
+    business: storeDetails,
+    store: storeDetails,
+    availability: product.stock > 0 ? 'in_stock' : 'out_of_stock',
+    deliveryEstimate,
     related: related.products.filter(item => item.id !== product.id).slice(0, 6),
   });
 }));

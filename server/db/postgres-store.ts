@@ -100,7 +100,7 @@ function mapCategory(row: Row): Category {
   };
 }
 
-const PRODUCT_LIST_COLUMNS = `id, business_id, seller_name, is_official, title, name, category, brand, price, original_price, stock, images[1:1] AS images, rating, reviews_count, sales_count, shipping_origin, shipping_time_days, fulfillment_status, estimated_delivery_days, specifications, is_featured, is_active, created_at, updated_at`;
+const PRODUCT_LIST_COLUMNS = `id, business_id, seller_name, is_official, title, name, description, category, brand, price, original_price, stock, images, rating, reviews_count, sales_count, shipping_origin, shipping_time_days, fulfillment_status, estimated_delivery_days, specifications, is_featured, is_active, created_at, updated_at`;
 
 function mapProduct(row: Row): Product {
   return {

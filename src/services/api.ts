@@ -3,6 +3,7 @@ import type {
   AdminActivityLog, NotificationItem, Category, AdminStats, Paginated, AppSettings,
   SourcingAssistantResponse, SourcingAssistantState,
 } from '../types';
+import { cacheBusinesses, cacheProductDetail, cacheProducts } from './productCache';
 
 const TOKEN_KEY = 'bonfils_store_auth_token';
 const USER_PROFILE_KEY = 'bonfils_store_user_profile';
@@ -12,6 +13,15 @@ const ADMIN_PROFILE_KEY = 'bonfils_store_admin_profile';
 
 export interface ProductPageResponse extends Paginated<Product> {
   products: Product[];
+}
+
+export interface ProductDetailResponse {
+  product: Product;
+  business?: Business;
+  store?: Business;
+  related?: Product[];
+  availability?: string;
+  deliveryEstimate?: string;
 }
 
 interface ApiRequestOptions extends RequestInit {
@@ -509,16 +519,21 @@ export const api = {
 
   async getProducts(params: Record<string, string> = {}) {
     const query = new URLSearchParams(params).toString();
-    return this.request<ProductPageResponse>(`/api/products?${query}`);
+    const data = await this.request<ProductPageResponse>(`/api/products?${query}`);
+    cacheProducts(data.products);
+    return data;
   },
 
   async getFeaturedProducts() {
     const data = await this.request<{ products: Product[]; total: number }>('/api/products/featured');
+    cacheProducts(data.products);
     return data.products;
   },
 
   async getProduct(id: string) {
-    return this.request<{ product: Product; business?: Business; related?: Product[] }>(`/api/products/${id}`);
+    const data = await this.request<ProductDetailResponse>(`/api/products/${id}`);
+    cacheProductDetail(data);
+    return data;
   },
 
   async getCategories() {
@@ -528,16 +543,23 @@ export const api = {
 
   async getStores() {
     const data = await this.request<{ stores?: Business[]; businesses?: Business[] }>('/api/stores');
-    return withOfficialStore(data.stores || data.businesses);
+    const stores = withOfficialStore(data.stores || data.businesses);
+    cacheBusinesses(stores);
+    return stores;
   },
 
   async getSellers() {
     const data = await this.request<{ businesses?: Business[]; stores?: Business[] }>('/api/sellers');
-    return withOfficialStore(data.businesses || data.stores);
+    const sellers = withOfficialStore(data.businesses || data.stores);
+    cacheBusinesses(sellers);
+    return sellers;
   },
 
   async getSeller(id: string) {
-    return this.request<{ business: Business; products: Product[]; total: number }>(`/api/sellers/${id}`);
+    const data = await this.request<{ business: Business; products: Product[]; total: number }>(`/api/sellers/${id}`);
+    cacheBusinesses([data.business]);
+    cacheProducts(data.products);
+    return data;
   },
 
   async getBrands() {

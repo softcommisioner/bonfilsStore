@@ -3,6 +3,7 @@ import { Star, ShoppingCart, ShieldCheck, Store, Truck, ImageOff, CheckCircle2 }
 import { formatFrw, fulfillmentStatusLabel, type Product } from '../types';
 import { useCart } from '../context/CartContext';
 import { neutralPlaceholder, preloadProductImage, useProductImage } from '../services/images';
+import { cacheProduct } from '../services/productCache';
 
 interface ProductCardProps {
   product: Product;
@@ -70,7 +71,10 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onNavigate, p
 
   return (
     <article
-      onClick={() => onNavigate(`/products/${product.id}`)}
+      onClick={() => {
+        cacheProduct(product);
+        onNavigate(`/products/${product.id}`);
+      }}
       onMouseEnter={preloadDetailImage}
       onFocus={preloadDetailImage}
       tabIndex={0}

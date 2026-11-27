@@ -6,6 +6,7 @@ import { CartProvider } from './context/CartContext';
 import { Header } from './components/Header';
 import { Footer } from './components/Footer';
 import { MultiSellerCartDrawer } from './components/MultiSellerCartDrawer';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { HomeView } from './views/HomeView';
 import { ProductsView } from './views/ProductsView';
 import { ProductDetailView } from './views/ProductDetailView';
@@ -163,10 +164,12 @@ function MainRouter() {
         )}
 
         {basePath.startsWith('/products/') && (
-          <ProductDetailView
-            productId={basePath.replace('/products/', '')}
-            onNavigate={navigate}
-          />
+          <ErrorBoundary key={basePath} onNavigate={navigate}>
+            <ProductDetailView
+              productId={basePath.replace('/products/', '')}
+              onNavigate={navigate}
+            />
+          </ErrorBoundary>
         )}
 
         {basePath === '/categories' && (
