@@ -147,7 +147,7 @@ function mapOrder(row: Row): Order {
     shippingAddress: row.shipping_address || {},
     paymentMethod: row.payment_method,
     paymentStatus: row.payment_status,
-    currency: row.currency || undefined,
+    currency: 'FRW',
     usdToRwfRate: row.usd_to_rwf_rate === null || row.usd_to_rwf_rate === undefined
       ? undefined
       : normalizeUsdToRwfRate(row.usd_to_rwf_rate),
@@ -1054,7 +1054,7 @@ export class PostgresStore implements Store {
           order.id, order.orderNumber, order.customerId, order.customerName, order.customerEmail,
           order.customerPhone, JSON.stringify(order.items), order.subtotal, order.shippingFee, order.total,
           order.status, JSON.stringify(order.shippingAddress), order.paymentMethod, order.paymentStatus,
-          order.currency || 'USD', order.usdToRwfRate || null, JSON.stringify(order.paymentCodes || []),
+          'FRW', order.usdToRwfRate || null, JSON.stringify(order.paymentCodes || []),
           order.createdAt, order.updatedAt,
         ],
       );

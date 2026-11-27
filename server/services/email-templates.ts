@@ -1,4 +1,4 @@
-import type { ChinaRequest, Order, Quotation } from '../../src/types.js';
+import { formatFrw, type ChinaRequest, type Order, type Quotation } from '../../src/types.js';
 import { config } from '../config.js';
 
 const BRAND = '#FF6A00';
@@ -21,8 +21,8 @@ export function escapeHtml(value: unknown): string {
   ));
 }
 
-function money(value: number): string {
-  return `$${Number(value || 0).toFixed(2)}`;
+function money(value: number, rate?: number): string {
+  return formatFrw(value, rate);
 }
 
 function shell(title: string, subtitle: string, body: string): string {
@@ -146,7 +146,7 @@ export function quotationEmailTemplate(request: ChinaRequest, quote: Quotation):
 export function orderConfirmationEmailTemplate(order: Order): string {
   const rows = order.items.map(item => `<tr>
       <td style="padding:8px 0;border-bottom:1px solid #E5E7EB;">${escapeHtml(item.productTitle)}<div style="font-size:12px;color:${MUTED};">${escapeHtml(item.sellerName)} · Qty ${escapeHtml(item.quantity)}</div></td>
-      <td align="right" style="padding:8px 0;border-bottom:1px solid #E5E7EB;font-weight:600;white-space:nowrap;">${money(item.price * item.quantity)}</td>
+      <td align="right" style="padding:8px 0;border-bottom:1px solid #E5E7EB;font-weight:600;white-space:nowrap;">${money(item.price * item.quantity, order.usdToRwfRate)}</td>
     </tr>`).join('');
 
   return shell(
@@ -156,9 +156,10 @@ export function orderConfirmationEmailTemplate(order: Order): string {
      <p style="margin:0 0 18px;line-height:1.6;color:#374151;">Hello <strong>${escapeHtml(order.customerName)}</strong>, order <strong style="color:${BRAND};">${escapeHtml(order.orderNumber)}</strong> is being prepared.</p>
      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin:0 0 18px;">${rows}</table>
      <table role="presentation" width="100%" cellpadding="8" cellspacing="0" style="border-collapse:collapse;background:#FAFAF9;border:1px solid #E5E7EB;border-radius:8px;">
-       <tr><td style="color:${MUTED};">Subtotal</td><td align="right" style="font-weight:600;">${money(order.subtotal)}</td></tr>
-       <tr><td style="color:${MUTED};">Shipping</td><td align="right" style="font-weight:600;">${money(order.shippingFee)}</td></tr>
-       <tr><td style="font-weight:800;color:${BRAND};">Total</td><td align="right" style="font-weight:800;color:${BRAND};font-size:18px;">${money(order.total)}</td></tr>
+        <tr><td style="color:${MUTED};">Subtotal</td><td align="right" style="font-weight:600;">${money(order.subtotal, order.usdToRwfRate)}</td></tr>
+        <tr><td style="color:${MUTED};">Shipping</td><td align="right" style="font-weight:600;">${money(order.shippingFee, order.usdToRwfRate)}</td></tr>
+        <tr><td style="font-weight:800;color:${BRAND};">Total</td><td align="right" style="font-weight:800;color:${BRAND};font-size:18px;">${money(order.total, order.usdToRwfRate)}</td></tr>
+
      </table>
      <p style="margin:18px 0 0;font-size:13px;color:${MUTED};">Deliver to: ${escapeHtml(order.shippingAddress?.street || '')}, ${escapeHtml(order.shippingAddress?.city || '')}, ${escapeHtml(order.shippingAddress?.country || '')}</p>`,
   );

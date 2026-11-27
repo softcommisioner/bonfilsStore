@@ -5,7 +5,8 @@ import {
   X, RefreshCw, AlertTriangle, Star, Upload, KeyRound, Ban, CheckCircle2, EyeOff, Settings,
 } from 'lucide-react';
 import {
-  DEFAULT_USD_TO_RWF_RATE, formatRwf, fulfillmentStatusLabel, normalizeUsdToRwfRate,
+  DEFAULT_USD_TO_RWF_RATE, displayBudget, formatFrw, frwToUsd, fulfillmentStatusLabel,
+  normalizeUsdToRwfRate, setDisplayRate, usdToFrw,
 } from '../types';
 import { api } from '../services/api';
 import { compressImageFile, resolveProductImage } from '../services/images';
@@ -347,6 +348,7 @@ export const AdminViews: React.FC<AdminViewsProps> = ({ onNavigate }) => {
       setEmailLog(emailData);
       setSettingsDraft({ usdToRwfRate: String(settingsData.settings.usdToRwfRate) });
       setSettingsUpdatedAt(settingsData.settings.updatedAt);
+      setDisplayRate(settingsData.settings.usdToRwfRate);
       if (failed.length) {
         setError(`Showing available data; could not load: ${failed.join(', ')}.`);
       }
@@ -452,8 +454,8 @@ export const AdminViews: React.FC<AdminViewsProps> = ({ onNavigate }) => {
         description: productDraft.description.trim(),
         category: productDraft.category,
         brand: productDraft.brand.trim(),
-        price: Number(productDraft.price),
-        originalPrice: productDraft.originalPrice ? Number(productDraft.originalPrice) : null,
+        price: frwToUsd(Number(productDraft.price)),
+        originalPrice: productDraft.originalPrice ? frwToUsd(Number(productDraft.originalPrice)) : null,
         stock: Number(productDraft.stock),
         businessId: productDraft.businessId,
         images: productDraft.images.filter(Boolean),
@@ -489,7 +491,7 @@ export const AdminViews: React.FC<AdminViewsProps> = ({ onNavigate }) => {
   const saveSettings = async () => {
     const rawRate = Number(settingsDraft.usdToRwfRate);
     if (!Number.isFinite(rawRate) || rawRate <= 0) {
-      setError('Enter a valid USD to RWF exchange rate.');
+      setError('Enter a valid FRW conversion rate.');
       return;
     }
     const rate = normalizeUsdToRwfRate(rawRate);
@@ -499,7 +501,8 @@ export const AdminViews: React.FC<AdminViewsProps> = ({ onNavigate }) => {
       const result = await api.updateAdminSettings({ usdToRwfRate: rate });
       setSettingsDraft({ usdToRwfRate: String(result.settings.usdToRwfRate) });
       setSettingsUpdatedAt(result.settings.updatedAt);
-      flash('Exchange rate saved.');
+      setDisplayRate(result.settings.usdToRwfRate);
+      flash('Conversion rate saved.');
     } catch (err: any) {
       reportError(err, 'Could not save the exchange rate.');
     } finally {
@@ -888,7 +891,7 @@ export const AdminViews: React.FC<AdminViewsProps> = ({ onNavigate }) => {
             {stats ? (
               <>
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                  <StatCard label="Revenue (paid)" value={`$${stats.paidRevenue.toLocaleString()}`} hint={`$${stats.totalRevenue.toLocaleString()} gross`} tone="good" />
+                  <StatCard label="Revenue (paid)" value={formatFrw(stats.paidRevenue)} hint={`${formatFrw(stats.totalRevenue)} gross`} tone="good" />
                   <StatCard label="Orders" value={stats.totalOrders} hint={`${stats.pendingOrders} pending`} />
                   <StatCard label="Products" value={stats.totalProducts} hint={`${stats.activeProducts} active · ${stats.featuredProducts} featured`} />
                   <StatCard label="Low / out of stock" value={stats.lowStockProducts + stats.outOfStockProducts} tone="warning" hint={`${stats.outOfStockProducts} out of stock`} />
@@ -911,7 +914,7 @@ export const AdminViews: React.FC<AdminViewsProps> = ({ onNavigate }) => {
                               <div className="text-[#666666]">{order.customerName} · {order.shippingAddress?.city}</div>
                             </div>
                             <div className="text-right">
-                              <div className="font-bold tabular-nums">${order.total.toFixed(2)}</div>
+                              <div className="font-bold tabular-nums">{formatFrw(order.total, order.usdToRwfRate)}</div>
                               <div className="text-[#666666]">{order.status.replace(/_/g, ' ')}</div>
                             </div>
                           </li>
@@ -935,7 +938,7 @@ export const AdminViews: React.FC<AdminViewsProps> = ({ onNavigate }) => {
                               <div className="font-bold text-white truncate">{product.title}</div>
                               <div className="text-[#666666]">{product.salesCount} sold · {product.stock} in stock</div>
                             </div>
-                            <div className="text-[#FF6A00] font-bold tabular-nums">${product.price.toFixed(2)}</div>
+                            <div className="text-[#FF6A00] font-bold tabular-nums">{formatFrw(product.price)}</div>
                           </li>
                         ))}
                       </ul>
@@ -993,7 +996,7 @@ export const AdminViews: React.FC<AdminViewsProps> = ({ onNavigate }) => {
                     <th className="py-2 font-bold uppercase tracking-wider">Product</th>
                     <th className="py-2 font-bold uppercase tracking-wider">Category</th>
                     <th className="py-2 font-bold uppercase tracking-wider">Store</th>
-                    <th className="py-2 font-bold uppercase tracking-wider text-right">Price</th>
+                    <th className="py-2 font-bold uppercase tracking-wider text-right">Price (FRW)</th>
                     <th className="py-2 font-bold uppercase tracking-wider text-right">Stock</th>
                     <th className="py-2 font-bold uppercase tracking-wider">Flags</th>
                     <th className="py-2 font-bold uppercase tracking-wider text-right">Actions</th>
@@ -1018,7 +1021,7 @@ export const AdminViews: React.FC<AdminViewsProps> = ({ onNavigate }) => {
                       </td>
                       <td className="py-2 pr-3 text-[#BBBBBB]">{product.category}</td>
                       <td className="py-2 pr-3 text-[#BBBBBB]">{product.sellerName}</td>
-                      <td className="py-2 pr-3 text-right tabular-nums">${product.price.toFixed(2)}</td>
+                      <td className="py-2 pr-3 text-right tabular-nums">{formatFrw(product.price)}</td>
                       <td className={`py-2 pr-3 text-right tabular-nums ${product.stock <= 0 ? 'text-red-400' : product.stock <= 5 ? 'text-[#FF6A00]' : 'text-[#BBBBBB]'}`}>
                         {product.stock}
                       </td>
@@ -1048,8 +1051,8 @@ export const AdminViews: React.FC<AdminViewsProps> = ({ onNavigate }) => {
                               description: product.description,
                               category: product.category,
                               brand: product.brand || '',
-                              price: String(product.price),
-                              originalPrice: product.originalPrice ? String(product.originalPrice) : '',
+                              price: String(usdToFrw(product.price)),
+                              originalPrice: product.originalPrice ? String(usdToFrw(product.originalPrice)) : '',
                               stock: String(product.stock),
                               businessId: product.businessId,
                               images: [...product.images],
@@ -1160,7 +1163,7 @@ export const AdminViews: React.FC<AdminViewsProps> = ({ onNavigate }) => {
                         <div className="text-[#BBBBBB]">{order.customerName}</div>
                         <div className="text-[#555555]">{order.customerEmail}</div>
                       </td>
-                      <td className="py-2 pr-3 text-right tabular-nums">${order.total.toFixed(2)}</td>
+                      <td className="py-2 pr-3 text-right tabular-nums">{formatFrw(order.total, order.usdToRwfRate)}</td>
                       <td className="py-2 pr-3">
                         <select
                           value={order.paymentStatus}
@@ -1375,7 +1378,7 @@ export const AdminViews: React.FC<AdminViewsProps> = ({ onNavigate }) => {
                   <p className="text-[11px] text-[#888888] line-clamp-2">{request.description}</p>
                   <div className="text-[10px] text-[#555555]">
                     {request.assignedStaffName ? `Assigned to ${request.assignedStaffName}` : 'No staff assigned yet'}
-                    {request.targetBudget ? ` · budget ${request.targetBudget}` : request.estimatedBudget ? ` · budget $${request.estimatedBudget}` : ''}
+                    {request.targetBudget ? ` · budget ${displayBudget(request.targetBudget)}` : request.estimatedBudget ? ` · budget ${formatFrw(request.estimatedBudget)}` : ''}
                   </div>
                 </div>
               ))}
@@ -1442,14 +1445,13 @@ export const AdminViews: React.FC<AdminViewsProps> = ({ onNavigate }) => {
 
         {tab === 'settings' && (
           <>
-            <Panel title="Currency conversion">
+            <Panel title="Currency display">
               <div className="max-w-xl space-y-3">
                 <p className="text-[11px] text-[#888888] leading-relaxed">
-                  Catalog prices are stored in USD. Checkout converts the final order total to RWF using this
-                  store-wide rate.
+                  All prices are displayed in FRW using this store-wide conversion rate.
                 </p>
                 <div>
-                  <label className={labelClass}>USD to RWF exchange rate</label>
+                  <label className={labelClass}>FRW conversion rate</label>
                   <div className="flex flex-col sm:flex-row gap-2">
                     <input
                       type="number"
@@ -1465,9 +1467,9 @@ export const AdminViews: React.FC<AdminViewsProps> = ({ onNavigate }) => {
                   </div>
                 </div>
                 <div className="rounded-lg border border-[#262626] bg-[#141414] px-3 py-2 text-[11px] text-[#BBBBBB]">
-                  Example: <strong className="text-white">$100</strong> ={' '}
+                  Display example:{' '}
                   <strong className="text-[#FF6A00]">
-                    {formatRwf(100, normalizeUsdToRwfRate(settingsDraft.usdToRwfRate))}
+                    {formatFrw(100, normalizeUsdToRwfRate(settingsDraft.usdToRwfRate))}
                   </strong>
                 </div>
                 {settingsUpdatedAt && (
@@ -1587,12 +1589,12 @@ export const AdminViews: React.FC<AdminViewsProps> = ({ onNavigate }) => {
               <input className={inputClass} value={productDraft.brand} onChange={e => setProductDraft({ ...productDraft, brand: e.target.value })} />
             </div>
             <div>
-              <label className={labelClass}>Price (USD)</label>
-              <input type="number" min="0" step="0.01" className={inputClass} value={productDraft.price} onChange={e => setProductDraft({ ...productDraft, price: e.target.value })} />
+              <label className={labelClass}>Price (FRW)</label>
+              <input type="number" min="0" step="1" className={inputClass} value={productDraft.price} onChange={e => setProductDraft({ ...productDraft, price: e.target.value })} />
             </div>
             <div>
-              <label className={labelClass}>Compare-at price</label>
-              <input type="number" min="0" step="0.01" className={inputClass} value={productDraft.originalPrice} onChange={e => setProductDraft({ ...productDraft, originalPrice: e.target.value })} />
+              <label className={labelClass}>Compare-at price (FRW)</label>
+              <input type="number" min="0" step="1" className={inputClass} value={productDraft.originalPrice} onChange={e => setProductDraft({ ...productDraft, originalPrice: e.target.value })} />
             </div>
             <div>
               <label className={labelClass}>Stock</label>

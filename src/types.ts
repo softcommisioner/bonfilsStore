@@ -42,11 +42,23 @@ export interface Business {
 }
 
 export const DEFAULT_USD_TO_RWF_RATE = 1350;
+export const CURRENCY_CODE = 'FRW';
 
 export function normalizeUsdToRwfRate(value: unknown): number {
   const raw = typeof value === 'number' ? value : Number(String(value ?? '').replace(/,/g, '').trim());
   if (!Number.isFinite(raw) || raw <= 0) return DEFAULT_USD_TO_RWF_RATE;
   return Math.min(1_000_000, Math.round(raw * 100) / 100);
+}
+
+let displayRate = DEFAULT_USD_TO_RWF_RATE;
+const frwNumberFormat = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
+
+export function setDisplayRate(value: unknown): void {
+  displayRate = normalizeUsdToRwfRate(value);
+}
+
+export function getDisplayRate(): number {
+  return displayRate;
 }
 
 export interface AppSettings {
@@ -64,9 +76,32 @@ export function normalizeAppSettings(value: unknown): AppSettings {
   };
 }
 
-export function formatRwf(usdAmount: number, rate: number): string {
-  const converted = Math.round(usdAmount * normalizeUsdToRwfRate(rate));
-  return `${converted.toLocaleString('en-US')} RWF`;
+export function formatFrw(usdAmount: number, rate: number = displayRate): string {
+  const safeAmount = Number.isFinite(usdAmount) ? usdAmount : 0;
+  const converted = Math.round(safeAmount * normalizeUsdToRwfRate(rate));
+  return `${frwNumberFormat.format(converted)} ${CURRENCY_CODE}`;
+}
+
+export function usdToFrw(usdAmount: number, rate: number = displayRate): number {
+  const safeAmount = Number.isFinite(usdAmount) ? usdAmount : 0;
+  return Math.round(safeAmount * normalizeUsdToRwfRate(rate));
+}
+
+export function frwToUsd(frwAmount: number, rate: number = displayRate): number {
+  const safeAmount = Number.isFinite(frwAmount) ? frwAmount : 0;
+  return safeAmount / normalizeUsdToRwfRate(rate);
+}
+
+export function displayBudget(value?: string | number): string {
+  if (value === undefined || value === null || value === '') return '';
+  if (typeof value === 'number') return formatFrw(value);
+  const cleaned = String(value)
+    .replace(/\$/g, '')
+    .replace(/\bUSD\b/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!cleaned) return '';
+  return /\bFRW\b/i.test(cleaned) ? cleaned : `${cleaned} ${CURRENCY_CODE}`;
 }
 
 export function whatsappLink(number: string, message = 'Hi'): string {
@@ -183,7 +218,7 @@ export interface Order {
   };
   paymentMethod: 'card' | 'momo_pay' | 'airtel_money' | 'mobile_money' | 'bank_transfer' | 'cash_on_delivery';
   paymentStatus: 'paid' | 'pending';
-  currency?: 'USD' | 'RWF';
+  currency?: 'FRW';
   usdToRwfRate?: number;
   paymentCodes?: SellerPaymentInfo[];
   createdAt: string;

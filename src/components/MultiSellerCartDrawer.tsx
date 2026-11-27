@@ -5,7 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
 import { compressImageFile } from '../services/images';
 import {
-  DEFAULT_USD_TO_RWF_RATE, formatRwf, normalizeUsdToRwfRate, whatsappLink,
+  DEFAULT_USD_TO_RWF_RATE, formatFrw, normalizeUsdToRwfRate, setDisplayRate, whatsappLink,
   type SellerPaymentInfo,
 } from '../types';
 
@@ -25,7 +25,7 @@ function paymentWhatsappMessage(order: any, sellerName: string): string {
   const amount = Number(order?.total || 0);
   const rate = normalizeUsdToRwfRate(order?.usdToRwfRate);
   const method = String(order?.paymentMethod || '').replace(/_/g, ' ').toUpperCase();
-  return `Hi ${sellerName}, I have paid for Bonfils Store order ${order?.orderNumber || ''} ($${amount.toFixed(2)} / ${formatRwf(amount, rate)}) via ${method}. I have the payment screenshot ready to share — please confirm receipt.`;
+  return `Hi ${sellerName}, I have paid for Bonfils Store order ${order?.orderNumber || ''} (${formatFrw(amount, rate)}) via ${method}. I have the payment screenshot ready to share — please confirm receipt.`;
 }
 
 export const MultiSellerCartDrawer: React.FC<MultiSellerCartDrawerProps> = ({ onNavigate }) => {
@@ -59,7 +59,11 @@ export const MultiSellerCartDrawer: React.FC<MultiSellerCartDrawerProps> = ({ on
     let cancelled = false;
     api.getPublicSettings()
       .then(({ settings }) => {
-        if (!cancelled) setUsdToRwfRate(normalizeUsdToRwfRate(settings.usdToRwfRate));
+        if (!cancelled) {
+          const rate = normalizeUsdToRwfRate(settings.usdToRwfRate);
+          setUsdToRwfRate(rate);
+          setDisplayRate(rate);
+        }
       })
       .catch(() => undefined);
     return () => { cancelled = true; };
@@ -216,13 +220,9 @@ export const MultiSellerCartDrawer: React.FC<MultiSellerCartDrawerProps> = ({ on
 
               <div className="bg-[#F7F7F7] p-3 rounded-lg text-left text-xs space-y-1 my-4">
                 <div className="flex justify-between">
-                  <span className="text-[#666666]">Order Total (USD):</span>
-                  <span className="font-bold text-[#222222] tabular-nums">${orderSuccess.total.toFixed(2)}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-[#666666]">Order Total (RWF):</span>
+                  <span className="text-[#666666]">Order Total:</span>
                   <span className="font-bold text-[#FF6A00] tabular-nums">
-                    {formatRwf(orderSuccess.total, successRate)}
+                    {formatFrw(orderSuccess.total, successRate)}
                   </span>
                 </div>
                 <div className="flex justify-between">
@@ -468,14 +468,12 @@ export const MultiSellerCartDrawer: React.FC<MultiSellerCartDrawerProps> = ({ on
               {/* Local currency and seller payment codes */}
               <div className="p-3 rounded-lg text-xs space-y-2 border border-[#FF6A00]/25 bg-[#FFF3E8]">
                 <div className="flex justify-between">
-                  <span className="text-[#555555]">Exchange rate</span>
-                  <span className="font-semibold text-[#222222] tabular-nums">
-                    1 USD = {usdToRwfRate.toLocaleString('en-US')} RWF
-                  </span>
+                  <span className="text-[#555555]">Currency</span>
+                  <span className="font-semibold text-[#222222] tabular-nums">FRW</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-[#555555]">You will pay</span>
-                  <span className="font-bold text-[#FF6A00] tabular-nums">{formatRwf(total, usdToRwfRate)}</span>
+                  <span className="font-bold text-[#FF6A00] tabular-nums">{formatFrw(total, usdToRwfRate)}</span>
                 </div>
               </div>
 
@@ -486,15 +484,14 @@ export const MultiSellerCartDrawer: React.FC<MultiSellerCartDrawerProps> = ({ on
                   <div key={group.businessId} className="flex justify-between text-[#666666] text-[11px]">
                     <span>{group.sellerName} ({group.items.length} items):</span>
                     <span className="tabular-nums font-medium text-[#222222]">
-                      ${group.sellerSubtotal.toFixed(2)} · {formatRwf(group.sellerSubtotal, usdToRwfRate)}
+                      {formatFrw(group.sellerSubtotal, usdToRwfRate)}
                     </span>
                   </div>
                 ))}
                 <div className="border-t border-[#E5E5E5] pt-1.5 flex justify-between font-bold text-sm text-[#FF6A00]">
                   <span>Total Amount:</span>
                   <span className="tabular-nums text-right">
-                    ${total.toFixed(2)}
-                    <span className="block text-[11px]">{formatRwf(total, usdToRwfRate)}</span>
+                    {formatFrw(total, usdToRwfRate)}
                   </span>
                 </div>
               </div>
@@ -512,7 +509,7 @@ export const MultiSellerCartDrawer: React.FC<MultiSellerCartDrawerProps> = ({ on
                   disabled={isSubmitting}
                   className="flex-1 py-2.5 bg-[#FF6A00] text-white text-xs font-bold rounded-lg hover:bg-[#FF8A00] transition-colors cursor-pointer flex items-center justify-center gap-1.5"
                 >
-                  {isSubmitting ? 'Processing...' : `Place Order · ${formatRwf(total, usdToRwfRate)}`}
+                  {isSubmitting ? 'Processing...' : `Place Order · ${formatFrw(total, usdToRwfRate)}`}
                 </button>
               </div>
             </form>
@@ -549,7 +546,7 @@ export const MultiSellerCartDrawer: React.FC<MultiSellerCartDrawerProps> = ({ on
                       <span className="text-xs font-bold text-[#222222]">{group.sellerName}</span>
                     </div>
                     <span className="text-[11px] font-semibold text-[#666666] tabular-nums">
-                      ${group.sellerSubtotal.toFixed(2)} · {formatRwf(group.sellerSubtotal, usdToRwfRate)}
+                      {formatFrw(group.sellerSubtotal, usdToRwfRate)}
                     </span>
                   </div>
 
@@ -568,10 +565,7 @@ export const MultiSellerCartDrawer: React.FC<MultiSellerCartDrawerProps> = ({ on
                             {item.product.title}
                           </h4>
                           <div className="text-xs font-bold text-[#FF6A00] tabular-nums mt-0.5">
-                            ${item.product.price.toFixed(2)}{' '}
-                            <span className="text-[10px] font-medium text-[#888888]">
-                              ({formatRwf(item.product.price, usdToRwfRate)})
-                            </span>
+                            {formatFrw(item.product.price, usdToRwfRate)}
                           </div>
                           
                           {/* Stepper & Remove */}
@@ -618,21 +612,21 @@ export const MultiSellerCartDrawer: React.FC<MultiSellerCartDrawerProps> = ({ on
             <div className="space-y-1 text-xs text-[#666666]">
               <div className="flex justify-between">
                 <span>Items Subtotal:</span>
-                <span className="tabular-nums font-semibold text-[#222222]">${subtotal.toFixed(2)}</span>
+                <span className="tabular-nums font-semibold text-[#222222]">{formatFrw(subtotal, usdToRwfRate)}</span>
               </div>
               <div className="flex justify-between">
                 <span>Local Shipping:</span>
-                <span className="tabular-nums text-[#222222]">{shippingFee === 0 ? 'FREE' : `$${shippingFee.toFixed(2)}`}</span>
+                <span className="tabular-nums text-[#222222]">{shippingFee === 0 ? 'FREE' : formatFrw(shippingFee, usdToRwfRate)}</span>
               </div>
               <div className="flex justify-between pt-1 border-t border-[#E5E5E5] text-sm font-bold text-[#222222]">
                 <span>Order Total:</span>
-                <span className="text-[#FF6A00] tabular-nums text-right">
-                  ${total.toFixed(2)}
-                  <span className="block text-[11px]">{formatRwf(total, usdToRwfRate)}</span>
-                </span>
+                  <span className="text-[#FF6A00] tabular-nums text-right">
+                    {formatFrw(total, usdToRwfRate)}
+                  </span>
+
               </div>
               <p className="pt-1 text-[10px] text-[#888888]">
-                Converted at 1 USD = {usdToRwfRate.toLocaleString('en-US')} RWF. Sellers share payment codes before you confirm.
+                Amounts are shown in FRW. Sellers share payment codes before you confirm.
               </p>
             </div>
 

@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { 
-  Store, Package, ShoppingCart, DollarSign, Plus, 
+  Store, Package, ShoppingCart, Plus,
   Trash2, Edit, Truck, ArrowLeftRight, CheckCircle2, AlertCircle, Smartphone
 } from 'lucide-react';
-import { fulfillmentStatusLabel } from '../types';
+import { formatFrw, frwToUsd, fulfillmentStatusLabel, usdToFrw } from '../types';
 import { compressImageFile } from '../services/images';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
@@ -143,8 +143,8 @@ export const SellerDashboardView: React.FC<SellerDashboardViewProps> = ({ onNavi
     setProdTitle(p.title);
     setProdDesc(p.description);
     setProdCategory(p.category);
-    setProdPrice(p.price.toString());
-    setProdOriginalPrice(p.originalPrice ? p.originalPrice.toString() : '');
+    setProdPrice(usdToFrw(p.price).toString());
+    setProdOriginalPrice(p.originalPrice ? usdToFrw(p.originalPrice).toString() : '');
     setProdStock(p.stock.toString());
     setProdImage(p.images[0] || '');
     setProdImagePreview(p.images[0] || '');
@@ -188,8 +188,8 @@ export const SellerDashboardView: React.FC<SellerDashboardViewProps> = ({ onNavi
         title: prodTitle,
         description: prodDesc,
         category: prodCategory,
-        price: prodPrice,
-        originalPrice: prodOriginalPrice || undefined,
+        price: frwToUsd(Number(prodPrice)),
+        originalPrice: prodOriginalPrice ? frwToUsd(Number(prodOriginalPrice)) : undefined,
         stock: prodStock,
         images: prodImage ? [prodImage] : [],
         shippingTimeDays: shippingTime,
@@ -337,7 +337,7 @@ export const SellerDashboardView: React.FC<SellerDashboardViewProps> = ({ onNavi
             <div className="p-5 bg-white rounded-xl border border-[#E5E5E5] shadow-xs">
               <span className="text-xs text-[#888888] font-semibold">Total Revenue</span>
               <div className="text-2xl font-black text-[#FF6A00] tabular-nums mt-1">
-                ${metrics.totalRevenue.toFixed(2)}
+                {formatFrw(metrics.totalRevenue)}
               </div>
               <span className="text-[11px] text-[#22A06B] font-medium mt-1 block">From verified customer orders</span>
             </div>
@@ -460,7 +460,7 @@ export const SellerDashboardView: React.FC<SellerDashboardViewProps> = ({ onNavi
                       </div>
                     </td>
                     <td className="py-3 px-3 text-[#666666]">{p.category}</td>
-                    <td className="py-3 px-3 font-bold text-[#FF6A00] tabular-nums">${p.price.toFixed(2)}</td>
+                    <td className="py-3 px-3 font-bold text-[#FF6A00] tabular-nums">{formatFrw(p.price)}</td>
                     <td className="py-3 px-3 tabular-nums">{p.stock}</td>
                     <td className="py-3 px-3 tabular-nums font-semibold text-[#222222]">{p.salesCount}</td>
                     <td className="py-3 px-3 text-right">
@@ -524,12 +524,12 @@ export const SellerDashboardView: React.FC<SellerDashboardViewProps> = ({ onNavi
                         />
                         <div>
                           <div className="font-semibold text-[#222222]">{item.productTitle}</div>
-                          <div className="text-[11px] text-[#666666]">Qty: {item.quantity} · Price: ${item.price.toFixed(2)}</div>
+                          <div className="text-[11px] text-[#666666]">Qty: {item.quantity} · Price: {formatFrw(item.price, order.usdToRwfRate)}</div>
                         </div>
                       </div>
 
                       <div className="text-right">
-                        <div className="font-bold text-[#222222] tabular-nums">${(item.price * item.quantity).toFixed(2)}</div>
+                        <div className="font-bold text-[#222222] tabular-nums">{formatFrw(item.price * item.quantity, order.usdToRwfRate)}</div>
                         {item.trackingNumber && (
                           <div className="text-[10px] text-[#22A06B] font-mono">Trk: {item.trackingNumber}</div>
                         )}
@@ -742,10 +742,10 @@ export const SellerDashboardView: React.FC<SellerDashboardViewProps> = ({ onNavi
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-[#444444] mb-1">Selling Price ($)</label>
+                  <label className="block font-semibold text-[#444444] mb-1">Selling Price (FRW)</label>
                   <input
                     type="number"
-                    step="0.01"
+                    step="1"
                     required
                     value={prodPrice}
                     onChange={(e) => setProdPrice(e.target.value)}
@@ -756,10 +756,10 @@ export const SellerDashboardView: React.FC<SellerDashboardViewProps> = ({ onNavi
 
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block font-semibold text-[#444444] mb-1">Original Price ($)</label>
+                  <label className="block font-semibold text-[#444444] mb-1">Original Price (FRW)</label>
                   <input
                     type="number"
-                    step="0.01"
+                    step="1"
                     value={prodOriginalPrice}
                     onChange={(e) => setProdOriginalPrice(e.target.value)}
                     placeholder="Optional"

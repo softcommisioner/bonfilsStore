@@ -1,10 +1,10 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { 
-  PlaneTakeoff, ArrowLeft, CheckCircle2, Clock, AlertCircle, 
-  DollarSign, ShieldCheck, MapPin, Truck, ChevronRight 
+  PlaneTakeoff, ArrowLeft, CheckCircle2, Clock, AlertCircle,
+  Banknote, ShieldCheck, MapPin, Truck, ChevronRight
 } from 'lucide-react';
 import { api } from '../services/api';
-import type { ChinaRequest, Quotation } from '../types';
+import { formatFrw, type ChinaRequest, type Quotation } from '../types';
 
 interface ChinaRequestDetailViewProps {
   requestId: string;
@@ -182,7 +182,7 @@ export const ChinaRequestDetailView: React.FC<ChinaRequestDetailViewProps> = ({ 
               <div className="flex items-center justify-between pb-3 border-b border-[#F0F0F0]">
                 <div className="flex items-center gap-2">
                   <div className="p-1.5 bg-[#FFF3E8] text-[#FF6A00] rounded-md">
-                    <DollarSign className="w-5 h-5" />
+                    <Banknote className="w-5 h-5" />
                   </div>
                   <div>
                     <h3 className="text-sm font-bold text-[#222222]">Official Sourcing Quotation</h3>
@@ -202,23 +202,23 @@ export const ChinaRequestDetailView: React.FC<ChinaRequestDetailViewProps> = ({ 
               <div className="divide-y divide-[#F0F0F0] text-xs">
                 <div className="py-2.5 flex justify-between">
                   <span className="text-[#666666]">Factory Product Cost ({request.quantity} units):</span>
-                  <span className="font-semibold text-[#222222] tabular-nums">${request.quotation.productCost.toFixed(2)}</span>
+                  <span className="font-semibold text-[#222222] tabular-nums">{formatFrw(request.quotation.productCost)}</span>
                 </div>
                 <div className="py-2.5 flex justify-between">
                   <span className="text-[#666666]">China Domestic Warehouse Freight:</span>
-                  <span className="font-semibold text-[#222222] tabular-nums">${request.quotation.chinaLocalShipping.toFixed(2)}</span>
+                  <span className="font-semibold text-[#222222] tabular-nums">{formatFrw(request.quotation.chinaLocalShipping)}</span>
                 </div>
                 <div className="py-2.5 flex justify-between">
                   <span className="text-[#666666]">International Air/Sea Freight ({request.shippingMethod.toUpperCase()}):</span>
-                  <span className="font-semibold text-[#222222] tabular-nums">${request.quotation.internationalShipping.toFixed(2)}</span>
+                  <span className="font-semibold text-[#222222] tabular-nums">{formatFrw(request.quotation.internationalShipping)}</span>
                 </div>
                 <div className="py-2.5 flex justify-between">
                   <span className="text-[#666666]">Procurement, Quality Inspection & Handling:</span>
-                  <span className="font-semibold text-[#222222] tabular-nums">${request.quotation.serviceFee.toFixed(2)}</span>
+                  <span className="font-semibold text-[#222222] tabular-nums">{formatFrw(request.quotation.serviceFee)}</span>
                 </div>
                 <div className="py-3 flex justify-between text-base font-extrabold text-[#FF6A00] bg-[#FFF8F2] px-3 rounded-lg">
                   <span>TOTAL PAYABLE:</span>
-                  <span className="tabular-nums">${request.quotation.total.toFixed(2)}</span>
+                  <span className="tabular-nums">{formatFrw(request.quotation.total)}</span>
                 </div>
               </div>
 

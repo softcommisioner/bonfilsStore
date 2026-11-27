@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { SlidersHorizontal, ArrowUpDown, Store, Search, Loader2 } from 'lucide-react';
 import { ProductCard } from '../components/ProductCard';
 import { api } from '../services/api';
-import type { Product, Business } from '../types';
+import { frwToUsd, type Product, type Business } from '../types';
 
 interface ProductsViewProps {
   onNavigate: (route: string) => void;
@@ -81,8 +81,8 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     if (search) params.search = search;
     if (selectedCategory && selectedCategory !== 'All') params.category = selectedCategory;
     if (selectedSeller) params.seller = selectedSeller;
-    if (minPrice) params.minPrice = minPrice;
-    if (maxPrice) params.maxPrice = maxPrice;
+    if (minPrice) params.minPrice = String(frwToUsd(Number(minPrice)));
+    if (maxPrice) params.maxPrice = String(frwToUsd(Number(maxPrice)));
     if (sortBy) params.sort = sortBy;
     if (featuredOnly) params.featured = 'true';
     if (fulfillmentStatus) params.fulfillment = fulfillmentStatus;
@@ -309,7 +309,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             </div>
 
             <div className="pt-4 border-t border-[#F0F0F0]">
-              <h4 className="text-xs font-semibold text-[#444444] mb-2.5">Price Range ($)</h4>
+              <h4 className="text-xs font-semibold text-[#444444] mb-2.5">Price Range (FRW)</h4>
               <form
                 onSubmit={e => {
                   e.preventDefault();

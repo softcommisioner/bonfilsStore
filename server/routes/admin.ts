@@ -99,7 +99,7 @@ router.get('/settings', requireAdmin, asyncHandler(async (_req, res) => {
 router.put('/settings', requireAdmin, asyncHandler(async (req, res) => {
   const rawRate = toNumber(req.body?.usdToRwfRate, NaN);
   if (!Number.isFinite(rawRate) || rawRate <= 0) {
-    return res.status(400).json({ error: 'Enter a valid USD to RWF exchange rate.' });
+    return res.status(400).json({ error: 'Enter a valid FRW conversion rate.' });
   }
   const settings = await getStore().updateSettings({ usdToRwfRate: rawRate });
   await logActivity({
@@ -107,7 +107,7 @@ router.put('/settings', requireAdmin, asyncHandler(async (req, res) => {
     action: 'EXCHANGE_RATE_UPDATED',
     targetType: 'system',
     targetId: 'usd_to_rwf_rate',
-    details: `USD to RWF exchange rate set to ${settings.usdToRwfRate}.`,
+    details: `FRW conversion rate set to ${settings.usdToRwfRate}.`,
   });
   res.json({ success: true, settings });
 }));

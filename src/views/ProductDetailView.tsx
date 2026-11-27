@@ -11,7 +11,7 @@ import {
   preloadProductImage,
   productImageCandidates,
 } from '../services/images';
-import { fulfillmentStatusLabel, type Product, type Business } from '../types';
+import { formatFrw, fulfillmentStatusLabel, type Product, type Business } from '../types';
 
 interface ProductDetailViewProps {
   productId: string;
@@ -266,11 +266,11 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({ productId,
             {/* Price block */}
             <div className="p-4 bg-[#FFF8F2] rounded-xl border border-[#FF6A00]/20 flex items-baseline gap-3">
               <span className="text-3xl font-black text-[#FF6A00] tabular-nums">
-                ${product.price.toFixed(2)}
+                {formatFrw(product.price)}
               </span>
               {product.originalPrice && (
                 <span className="text-sm text-[#999999] line-through tabular-nums">
-                  ${product.originalPrice.toFixed(2)}
+                  {formatFrw(product.originalPrice)}
                 </span>
               )}
               <span className="text-xs text-[#666666] ml-auto">
@@ -325,7 +325,7 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({ productId,
                   disabled={!inStock}
                   className="py-3 px-4 bg-[#FF6A00] hover:bg-[#FF8A00] text-white text-xs font-bold rounded-lg transition-colors cursor-pointer shadow-sm flex items-center justify-center disabled:bg-[#CCCCCC] disabled:cursor-not-allowed disabled:shadow-none"
                 >
-                  {inStock ? `Buy Now ($${(product.price * quantity).toFixed(2)})` : 'Unavailable'}
+                  {inStock ? `Buy Now (${formatFrw(product.price * quantity)})` : 'Unavailable'}
                 </button>
               </div>
             </div>

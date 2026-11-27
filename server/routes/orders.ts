@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { getStore } from '../db/index.js';
-import type { Order, OrderItem, SellerPaymentInfo } from '../../src/types.js';
+import { formatFrw, type Order, type OrderItem, type SellerPaymentInfo } from '../../src/types.js';
 import { logActivity, pushNotification, requireAuth } from '../middleware.js';
 import { newId, writeRateLimiter, clientKey } from '../security.js';
 import { sendEmail } from '../services/email.js';
@@ -121,7 +121,7 @@ router.post('/', requireAuth, asyncHandler(async (req, res) => {
       ? payload.paymentMethod
       : 'mobile_money',
     paymentStatus: payload.paymentMethod === 'card' ? 'paid' : 'pending',
-    currency: 'USD',
+    currency: 'FRW',
     usdToRwfRate: settings.usdToRwfRate,
     paymentCodes,
     createdAt: now,
@@ -154,7 +154,7 @@ router.post('/', requireAuth, asyncHandler(async (req, res) => {
     action: 'ORDER_PLACED',
     targetType: 'order',
     targetId: placed.id,
-    details: `Order ${placed.orderNumber} placed for $${placed.total.toFixed(2)} (${placed.items.length} item(s)).`,
+    details: `Order ${placed.orderNumber} placed for ${formatFrw(placed.total, placed.usdToRwfRate)} (${placed.items.length} item(s)).`,
   });
 
   await sendEmail({

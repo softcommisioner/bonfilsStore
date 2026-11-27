@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
-import type { Order, ChinaRequest } from '../types';
+import { formatFrw, type Order, type ChinaRequest } from '../types';
 
 interface CustomerAccountViewProps {
   initialTab?: 'orders' | 'china-requests' | 'profile';
@@ -188,7 +188,7 @@ export const CustomerAccountView: React.FC<CustomerAccountViewProps> = ({
                     <span className="text-[#888888] ml-2">Placed: {new Date(order.createdAt).toLocaleDateString()}</span>
                   </div>
                   <div className="flex items-center gap-3">
-                    <span className="font-bold text-[#222222] tabular-nums">Total: ${order.total.toFixed(2)}</span>
+                    <span className="font-bold text-[#222222] tabular-nums">Total: {formatFrw(order.total, order.usdToRwfRate)}</span>
                     <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-[#FFF3E8] text-[#FF6A00] uppercase">
                       {order.status}
                     </span>
@@ -217,7 +217,7 @@ export const CustomerAccountView: React.FC<CustomerAccountViewProps> = ({
                       </div>
 
                       <div className="text-right shrink-0">
-                        <div className="font-bold text-[#222222] tabular-nums">${(item.price * item.quantity).toFixed(2)}</div>
+                        <div className="font-bold text-[#222222] tabular-nums">{formatFrw(item.price * item.quantity, order.usdToRwfRate)}</div>
                         {item.trackingNumber ? (
                           <button
                             onClick={() => onNavigate(`/shipping?trk=${item.trackingNumber}`)}
@@ -310,7 +310,7 @@ export const CustomerAccountView: React.FC<CustomerAccountViewProps> = ({
                       <div>
                         <div className="text-[11px] text-[#666666]">Quotation Total:</div>
                         <div className="text-base font-extrabold text-[#FF6A00] tabular-nums">
-                          ${req.quotation.total.toFixed(2)}
+                          {formatFrw(req.quotation.total)}
                         </div>
                         <span className="text-[10px] text-[#22A06B] font-semibold">Quote Ready</span>
                       </div>

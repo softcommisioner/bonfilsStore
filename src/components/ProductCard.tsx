@@ -1,6 +1,6 @@
 import React from 'react';
 import { Star, ShoppingCart, ShieldCheck, Store, Truck, ImageOff, CheckCircle2 } from 'lucide-react';
-import { fulfillmentStatusLabel, type Product } from '../types';
+import { formatFrw, fulfillmentStatusLabel, type Product } from '../types';
 import { useCart } from '../context/CartContext';
 import { neutralPlaceholder, preloadProductImage, useProductImage } from '../services/images';
 
@@ -176,12 +176,12 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onNavigate, p
         <div className="mt-auto space-y-2 pt-1">
           <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
             <span className="text-xl font-extrabold leading-none text-[#FF6A00] tabular-nums">
-              ${product.price.toFixed(2)}
+              {formatFrw(product.price)}
             </span>
             {product.originalPrice && product.originalPrice > product.price && (
               <>
                 <span className="text-xs text-[#A3A3A3] line-through tabular-nums">
-                  ${product.originalPrice.toFixed(2)}
+                  {formatFrw(product.originalPrice)}
                 </span>
                 <span className="text-[11px] font-bold text-[#FF6A00] tabular-nums">-{discount}%</span>
               </>

@@ -1,4 +1,6 @@
 import React, { useState, useEffect } from 'react';
+import { api } from './services/api';
+import { setDisplayRate } from './types';
 import { AuthProvider } from './context/AuthContext';
 import { CartProvider } from './context/CartContext';
 import { Header } from './components/Header';
@@ -57,6 +59,16 @@ function MainRouter() {
   });
 
   const [searchQuery, setSearchQuery] = useState('');
+
+  useEffect(() => {
+    let cancelled = false;
+    api.getPublicSettings()
+      .then(({ settings }) => {
+        if (!cancelled) setDisplayRate(settings.usdToRwfRate);
+      })
+      .catch(() => undefined);
+    return () => { cancelled = true; };
+  }, []);
 
   const navigate = (route: string) => {
     setCurrentRoute(route);

@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { getStore } from '../db/index.js';
-import type { ChinaRequest, ChinaRequestStatus, Quotation } from '../../src/types.js';
+import { formatFrw, type ChinaRequest, type ChinaRequestStatus, type Quotation } from '../../src/types.js';
 import { logActivity, requireAuth, requireRole } from '../middleware.js';
 import { newId, writeRateLimiter, clientKey } from '../security.js';
 import { sendEmail } from '../services/email.js';
@@ -173,7 +173,7 @@ router.post('/:id/quotation', requireAuth, requireRole('staff', 'super_admin'), 
     internationalShipping,
     serviceFee,
     total: productCost + chinaLocalShipping + internationalShipping + serviceFee,
-    currency: 'USD',
+    currency: 'FRW',
     notes: String(req.body?.notes || '').trim(),
     validUntil: String(req.body?.validUntil || new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10)),
     status: 'pending',
@@ -195,7 +195,7 @@ router.post('/:id/quotation', requireAuth, requireRole('staff', 'super_admin'), 
     action: 'QUOTATION_CREATED',
     targetType: 'quotation',
     targetId: quotation.id,
-    details: `Quotation of $${quotation.total.toFixed(2)} issued for ${request.requestNumber}.`,
+    details: `Quotation of ${formatFrw(quotation.total)} issued for ${request.requestNumber}.`,
   });
   await sendEmail({
     to: request.customerEmail,

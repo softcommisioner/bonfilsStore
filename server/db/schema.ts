@@ -128,7 +128,7 @@ CREATE TABLE IF NOT EXISTS orders (
   shipping_address JSONB NOT NULL DEFAULT '{}'::JSONB,
   payment_method   TEXT NOT NULL DEFAULT 'mobile_money',
   payment_status   TEXT NOT NULL DEFAULT 'pending',
-  currency         TEXT NOT NULL DEFAULT 'USD',
+  currency         TEXT NOT NULL DEFAULT 'FRW',
   usd_to_rwf_rate  NUMERIC(12,2),
   payment_codes    JSONB NOT NULL DEFAULT '[]'::JSONB,
   created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -315,11 +315,14 @@ ALTER TABLE orders ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'proces
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS shipping_address JSONB NOT NULL DEFAULT '{}'::JSONB;
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_method TEXT NOT NULL DEFAULT 'mobile_money';
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_status TEXT NOT NULL DEFAULT 'pending';
-ALTER TABLE orders ADD COLUMN IF NOT EXISTS currency TEXT NOT NULL DEFAULT 'USD';
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS currency TEXT NOT NULL DEFAULT 'FRW';
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS usd_to_rwf_rate NUMERIC(12,2);
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_codes JSONB NOT NULL DEFAULT '[]'::JSONB;
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+
+ALTER TABLE orders ALTER COLUMN currency SET DEFAULT 'FRW';
+UPDATE orders SET currency = 'FRW' WHERE currency IS NULL OR currency <> 'FRW';
 
 ALTER TABLE china_requests ADD COLUMN IF NOT EXISTS request_number TEXT NOT NULL DEFAULT '';
 ALTER TABLE china_requests ADD COLUMN IF NOT EXISTS user_id TEXT;
@@ -328,6 +331,11 @@ ALTER TABLE china_requests ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT
 ALTER TABLE china_requests ADD COLUMN IF NOT EXISTS data JSONB NOT NULL DEFAULT '{}'::JSONB;
 ALTER TABLE china_requests ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
 ALTER TABLE china_requests ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+
+UPDATE china_requests SET data = jsonb_set(data, '{quotation,currency}', '"FRW"')
+  WHERE data->'quotation'->>'currency' = 'USD' OR data->'quotation'->>'currency' = 'RWF';
+UPDATE china_requests SET data = jsonb_set(data, '{currency}', '"FRW"')
+  WHERE data->>'currency' = 'USD' OR data->>'currency' = 'RWF';
 
 ALTER TABLE shipping_orders ADD COLUMN IF NOT EXISTS tracking_number TEXT NOT NULL DEFAULT '';
 ALTER TABLE shipping_orders ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'in_transit';

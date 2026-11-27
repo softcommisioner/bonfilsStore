@@ -157,7 +157,8 @@ function extractShipping(input: string): 'air' | 'sea' | undefined {
 function extractBudget(input: string): string {
   const normalized = input.trim();
   if (/\b(not sure|no budget|any budget|flexible|open)\b/i.test(normalized)) return 'Not sure yet';
-  const match = normalized.match(/(?:\$|usd\s*|€|£)\s?\d[\d,]*(?:\.\d+)?\s?[km]?/i)
+  const match = normalized.match(/\b(?:frw|rwf)\s*\d[\d,]*(?:\.\d+)?\s?[km]?\b/i)
+    || normalized.match(/\b\d[\d,]*(?:\.\d+)?\s?[km]?\s?(?:frw|rwf)\b/i)
     || normalized.match(/\b\d[\d,]*(?:\.\d+)?\s?[km]?\b/i);
   if (!match) return '';
   const prefix = normalized.match(/^(?:under|below|around|about|up to|budget(?: is)?|max(?:imum)?)\s+/i)?.[0] || '';
@@ -316,7 +317,7 @@ function capturePotentialFields(state: SourcingAssistantState, input: string): v
     const url = extractUrl(input);
     if (url) state.referenceUrl = url;
   }
-  if (!state.budget && /(?:\b(?:budget|under|below|around|about|max|maximum|usd)\b|\$|€|£)/i.test(input)) {
+  if (!state.budget && /\b(?:budget|under|below|around|about|max|maximum|frw|rwf)\b/i.test(input)) {
     const budget = extractBudget(input);
     if (budget) state.budget = budget;
   }
@@ -410,7 +411,7 @@ function handleTurn(current: SourcingAssistantState, message: string, user?: Use
         quickReplies = ['50 units', '100 units', '500 units'];
       } else {
         messages.push(`${acknowledge(state)}Next, what target budget do you have in mind, and do you prefer air freight or sea freight?`);
-        quickReplies = ['Under $500', '$500 - $1,500', 'Air freight', 'Sea freight'];
+        quickReplies = ['Under 675,000 FRW', '675,000 - 2,025,000 FRW', 'Air freight', 'Sea freight'];
       }
       break;
     }
@@ -421,10 +422,10 @@ function handleTurn(current: SourcingAssistantState, message: string, user?: Use
       if (shipping) state.shippingMethod = shipping;
       if (!state.budget && !state.shippingMethod) {
         messages.push('What target budget should we work with, and would you prefer air freight or sea freight?');
-        quickReplies = ['Under $500', '$500 - $1,500', 'Not sure yet', 'Air freight', 'Sea freight'];
+        quickReplies = ['Under 675,000 FRW', '675,000 - 2,025,000 FRW', 'Not sure yet', 'Air freight', 'Sea freight'];
       } else if (!state.budget) {
         messages.push(`${state.shippingMethod === 'sea' ? 'Sea freight' : 'Air freight'} noted. What target budget should we work with?`);
-        quickReplies = ['Under $500', '$500 - $1,500', 'Not sure yet'];
+        quickReplies = ['Under 675,000 FRW', '675,000 - 2,025,000 FRW', 'Not sure yet'];
       } else if (!state.shippingMethod) {
         messages.push(`${acknowledge(state)}Should we use air freight or sea freight?`);
         quickReplies = ['Air freight', 'Sea freight'];
